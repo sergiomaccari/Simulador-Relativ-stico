@@ -17,20 +17,43 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm test
+      - run: npx -y playwright@1.61.1 install --with-deps --only-shell chromium
+      - run: npm run validar
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
+  interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        parte: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx -y playwright@1.61.1 install --with-deps --only-shell chromium
+      - run: npm run test:interface
+        env:
+          PARTE: ${{ matrix.parte }}
+          TEMPOS: 1
+
   deploy:
-    needs: build
+    needs: [build, interface]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
