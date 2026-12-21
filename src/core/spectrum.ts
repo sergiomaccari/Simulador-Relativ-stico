@@ -1,30 +1,18 @@
 /**
  * Reconstrução espectral da cor sob desvio Doppler.
  *
- * A cor de repouso de um objeto é RGB, mas o Doppler age sobre o ESPECTRO. O
- * caminho físico é: RGB → espectro de emissão → deslocamento → resposta do olho
- * (curvas CIE) → XYZ → RGB.
+ * Caminho: RGB linear → espectro emitido → desvio → resposta do olho (CIE 1931,
+ * ajuste de Wyman et al., 2013) → XYZ → RGB linear. Tudo é linear em RGB, então
+ * cada desvio s = λ_obs/λ_emit = 1/D colapsa numa matriz 3×3, tabelada aqui e
+ * lida pelo fragment shader.
  *
- * Modelo de emissão: cada primária sRGB é representada por uma gaussiana de
- * área unitária, centrada no comprimento de onda dominante daquela primária e
- * com FWHM de 40 nm, ordem de grandeza da largura espectral de um emissor de
- * display real. Sob um desvio s = λ_obs/λ_emit, a conservação do número de
- * fótons leva N(λ; μ, σ) → N(λ; sμ, sσ): a gaussiana continua gaussiana, com
- * centro e largura escalados por s. A intensidade não entra aqui; ela é o
- * beaming D³, aplicado à parte no shader.
+ * Partição do brilho: I_obs(λ) = D⁵ I_emit(Dλ). A tabela guarda D · I_emit(Dλ),
+ * que preserva a energia integrada; o shader aplica D⁴ (holofote) à parte.
  *
- * Resposta do olho: ajuste multi-lóbulo de gaussianas ENVIESADAS de Wyman
- * et al. (2013) para o observador padrão CIE 1931 2°. É um ajuste sem primitiva
- * elementar quando integrado contra outra gaussiana, então a integral é feita
- * numericamente AQUI, na CPU, uma única vez na inicialização.
- *
- * O resultado é tabelado: para cada s, a transformação inteira RGB→RGB é uma
- * matriz 3×3, porque tudo no caminho é linear em RGB. A tabela vai para uma
- * textura e o shader faz apenas uma multiplicação matriz-vetor por vértice.
- *
- * Consequência útil da construção: C(1) é exatamente a identidade, logo em
- * repouso a cor exibida é exatamente a cor de repouso, sem nenhuma interpolação
- * corretiva.
+ * Espectros disponíveis:
+ *  - 'sol': corpo negro a 6504 K refletido por superfícies com três faixas de
+ *    refletância que somam 1. Há emissão no infravermelho e no ultravioleta.
+ *  - 'led': três gaussianas estreitas, sem emissão fora do visível.
  */
 
 // ── Curvas CIE 1931 2°: ajuste de Wyman, Sloan e Shirley (2013), Tabela 1 ────
@@ -54,7 +42,34 @@ export function cieZ(l: number): number {
   return lobe(l, 1.217, 437.0, 0.0845, 0.0278) + lobe(l, 0.681, 459.0, 0.0385, 0.0725);
 }
 
-// ── Espectro de emissão das primárias ───────────────────────────────────────
+// ── Espectros de emissão ────────────────────────────────────────────────────
+
+export type SpectrumKind = 'sol' | 'led';
+
+/** Temperatura da fonte do espectro contínuo, em K. */
+export const SOURCE_TEMPERATURE = 6504;
+
+/** Segunda constante de radiação, hc/k, em nm·K. */
+const C2 = 1.438776877e7;
+
+/** Radiância de corpo negro por comprimento de onda, em unidade arbitrária. */
+export function planck(l: number, temperature: number): number {
+  return (560 / l) ** 5 / Math.expm1(C2 / (l * temperature));
+}
+
+/** Transições entre as faixas azul/verde e verde/vermelha, em nm. */
+const EDGE_BLUE = 494;
+const EDGE_RED = 589;
+const EDGE_WIDTH = 3;
+
+const step = (l: number, edge: number): number => 1 / (1 + Math.exp((edge - l) / EDGE_WIDTH));
+
+/** Refletâncias de base (R, G, B); a soma é 1 em todo comprimento de onda. */
+export function reflectance(l: number): [number, number, number] {
+  const red = step(l, EDGE_RED);
+  const notBlue = step(l, EDGE_BLUE);
+  return [red, notBlue - red, 1 - notBlue];
+}
 
 /** FWHM de 40 nm → σ = FWHM / (2√(2 ln 2)). */
 const SIGMA = 40 / (2 * Math.sqrt(2 * Math.LN2));
@@ -62,49 +77,37 @@ const SIGMA = 40 / (2 * Math.sqrt(2 * Math.LN2));
 /** Comprimentos de onda dominantes das primárias sRGB (R, G, B), em nm. */
 const PRIMARY_LAMBDA = [611.4, 549.1, 464.2] as const;
 
-/** Faixa visível considerada; fora dela o olho não responde. */
+/** Emissão das três componentes de base no comprimento de onda `l`. */
+export function emission(kind: SpectrumKind, l: number): [number, number, number] {
+  if (kind === 'sol') {
+    const b = planck(l, SOURCE_TEMPERATURE);
+    const r = reflectance(l);
+    return [b * r[0], b * r[1], b * r[2]];
+  }
+  const g = (mu: number) => Math.exp(-0.5 * ((l - mu) / SIGMA) ** 2);
+  return [g(PRIMARY_LAMBDA[0]), g(PRIMARY_LAMBDA[1]), g(PRIMARY_LAMBDA[2])];
+}
+
+/** Faixa visível e passo da integração, em nm (regra dos trapézios). */
 const LAMBDA_MIN = 360;
 const LAMBDA_MAX = 830;
+const LAMBDA_STEP = 1;
 
-/** Amostras por lóbulo na integração; o intervalo acompanha σ, não o passo. */
-const SAMPLES = 512;
-
-/**
- * ∫ N(λ; μ, σ) · [x̄, ȳ, z̄](λ) dλ para um lóbulo gaussiano de área unitária.
- *
- * A integração cobre ±6σ em torno de μ, recortada à faixa visível, com passo
- * proporcional a σ. Isso mantém a precisão quando o desvio comprime a gaussiana
- * a uma fração de nanômetro, caso em que um passo fixo de 1 nm a perderia.
- */
-function lobeToXYZ(mu: number, sigma: number): [number, number, number] {
-  const lo = Math.max(LAMBDA_MIN, mu - 6 * sigma);
-  const hi = Math.min(LAMBDA_MAX, mu + 6 * sigma);
-  if (hi <= lo) return [0, 0, 0]; // lóbulo inteiramente fora do visível
-
-  const h = (hi - lo) / SAMPLES;
-  const norm = 1 / (sigma * Math.sqrt(2 * Math.PI));
-  let X = 0;
-  let Y = 0;
-  let Z = 0;
-
-  for (let i = 0; i <= SAMPLES; i++) {
-    const l = lo + i * h;
-    const d = (l - mu) / sigma;
-    const g = norm * Math.exp(-0.5 * d * d);
-    const w = i === 0 || i === SAMPLES ? 0.5 : 1; // trapézios
-    X += w * g * cieX(l);
-    Y += w * g * cieY(l);
-    Z += w * g * cieZ(l);
-  }
-  return [X * h, Y * h, Z * h];
-}
+/** Amostras (λ, x̄, ȳ, z̄) das curvas do olho. */
+const CIE_SAMPLES = Array.from(
+  { length: (LAMBDA_MAX - LAMBDA_MIN) / LAMBDA_STEP + 1 },
+  (_, i) => {
+    const l = LAMBDA_MIN + i * LAMBDA_STEP;
+    return [l, cieX(l), cieY(l), cieZ(l)] as const;
+  },
+);
 
 // ── Álgebra de matrizes 3×3 (row-major, 9 números) ──────────────────────────
 
 type Mat3 = number[];
 
-/** XYZ → sRGB linear, D65 (matriz padrão da recomendação sRGB). */
-const XYZ_TO_RGB: Mat3 = [
+/** XYZ → sRGB linear, branco D65 (matriz de Lindbloom). */
+export const XYZ_TO_RGB: Mat3 = [
   3.2404542, -1.5371385, -0.4985314, -0.969266, 1.8760108, 0.041556, 0.0556434, -0.2040259,
   1.0572252,
 ];
@@ -140,56 +143,52 @@ function matInverse(m: Mat3): Mat3 {
 }
 
 /**
- * Matriz cujas COLUNAS são o XYZ de cada primária deslocada por `shift`.
- * Multiplicá-la por um vetor de pesos das primárias devolve o XYZ observado.
+ * Matriz cujas COLUNAS são o XYZ de cada componente de base vista com desvio s:
+ * ∫ D · I_emit(Dλ) · [x̄, ȳ, z̄](λ) dλ, com D = 1/s.
  */
-function primariesToXYZ(shift: number): Mat3 {
-  const cols = PRIMARY_LAMBDA.map((mu) => lobeToXYZ(mu * shift, SIGMA * shift));
-  return [
-    cols[0][0],
-    cols[1][0],
-    cols[2][0],
-    cols[0][1],
-    cols[1][1],
-    cols[2][1],
-    cols[0][2],
-    cols[1][2],
-    cols[2][2],
-  ];
+function basisToXYZ(kind: SpectrumKind, shift: number): Mat3 {
+  const D = 1 / shift;
+  const out = new Array<number>(9).fill(0);
+  for (let i = 0; i < CIE_SAMPLES.length; i++) {
+    const [l, x, y, z] = CIE_SAMPLES[i];
+    const w = (i === 0 || i === CIE_SAMPLES.length - 1 ? 0.5 : 1) * LAMBDA_STEP * D;
+    const e = emission(kind, D * l);
+    for (let c = 0; c < 3; c++) {
+      out[c] += w * e[c] * x;
+      out[3 + c] += w * e[c] * y;
+      out[6 + c] += w * e[c] * z;
+    }
+  }
+  return out;
 }
 
-/** RGB de repouso → pesos das primárias, fixado exigindo C(1) = identidade. */
-const RGB_TO_WEIGHTS: Mat3 = matInverse(matMul(XYZ_TO_RGB, primariesToXYZ(1)));
+/** RGB linear de repouso → pesos das componentes, fixado por C(1) = identidade. */
+export const RGB_TO_WEIGHTS: Record<SpectrumKind, Mat3> = {
+  sol: matInverse(matMul(XYZ_TO_RGB, basisToXYZ('sol', 1))),
+  led: matInverse(matMul(XYZ_TO_RGB, basisToXYZ('led', 1))),
+};
 
-/**
- * Transformação RGB→RGB completa para um desvio `shift` = λ_obs/λ_emit.
- * C(shift) = [XYZ→RGB] · [primárias deslocadas → XYZ] · [RGB → pesos].
- */
-export function dopplerMatrix(shift: number): Mat3 {
-  return matMul(matMul(XYZ_TO_RGB, primariesToXYZ(shift)), RGB_TO_WEIGHTS);
+/** Transformação RGB→RGB (linear) para o desvio s = λ_obs/λ_emit, sem o D⁴. */
+export function dopplerMatrix(shift: number, kind: SpectrumKind = 'sol'): Mat3 {
+  return matMul(matMul(XYZ_TO_RGB, basisToXYZ(kind, shift)), RGB_TO_WEIGHTS[kind]);
 }
 
 // ── Tabela pré-computada, consumida pelo shader como textura ────────────────
 
-/** Colunas da textura: um desvio por coluna. */
-export const LUT_SIZE = 512;
+/** Colunas da textura; ímpar, para que s = 1 caia exatamente sobre uma coluna. */
+export const LUT_SIZE = 1025;
 
-/** Faixa de desvios tabelada; fora dela a luz visível já saiu do visível. */
 export const SHIFT_MIN = 1 / 200;
 export const SHIFT_MAX = 200;
 export const LOG_SHIFT_MIN = Math.log(SHIFT_MIN);
 export const LOG_SHIFT_MAX = Math.log(SHIFT_MAX);
 
-/**
- * Textura RGBA float de `LUT_SIZE` × 3: a linha `r` guarda a linha `r` da
- * matriz C(shift), e a coluna indexa log(shift) linearmente.
- */
-export function buildDopplerLutData(): Float32Array {
+/** Textura RGBA float de `LUT_SIZE` × 3: a linha r guarda a linha r de C(s). */
+export function buildDopplerLutData(kind: SpectrumKind = 'sol'): Float32Array {
   const data = new Float32Array(LUT_SIZE * 3 * 4);
   for (let i = 0; i < LUT_SIZE; i++) {
-    const t = i / (LUT_SIZE - 1);
-    const shift = Math.exp(LOG_SHIFT_MIN + t * (LOG_SHIFT_MAX - LOG_SHIFT_MIN));
-    const c = dopplerMatrix(shift);
+    const t = (2 * i - (LUT_SIZE - 1)) / (LUT_SIZE - 1);
+    const c = dopplerMatrix(Math.exp(t * LOG_SHIFT_MAX), kind);
     for (let row = 0; row < 3; row++) {
       const o = (row * LUT_SIZE + i) * 4;
       data[o] = c[row * 3];

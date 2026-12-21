@@ -11,21 +11,29 @@ import {
   type Side,
   type ColorRepresentation,
 } from 'three';
-import vertexShader from '../shaders/relativistic.vert.glsl?raw';
-import fragmentShader from '../shaders/relativistic.frag.glsl?raw';
+import relativityChunk from '../shaders/relativity.glsl?raw';
+import vertexMain from '../shaders/relativistic.vert.glsl?raw';
+import fragmentMain from '../shaders/relativistic.frag.glsl?raw';
 import {
   buildDopplerLutData,
   LUT_SIZE,
   LOG_SHIFT_MIN,
   LOG_SHIFT_MAX,
+  type SpectrumKind,
 } from '../core/spectrum';
 
+const vertexShader = `${relativityChunk}\n${vertexMain}`;
+const fragmentShader = `${relativityChunk}\n${fragmentMain}`;
+
+/** Comprimento do pulso de sincronização, em unidades de espaço (c·período). */
+export const PULSE_LENGTH = 24;
+
 /**
- * Tabela de reconstrução espectral: LUT_SIZE × 3 texels float. Construída uma
- * única vez, na CPU, e compartilhada por todos os materiais.
+ * Tabela de reconstrução espectral: LUT_SIZE × 3 texels float. Construída
+ * na CPU no primeiro uso de cada espectro e compartilhada pelos materiais.
  */
-function createDopplerLut(): DataTexture {
-  const tex = new DataTexture(buildDopplerLutData(), LUT_SIZE, 3, RGBAFormat, FloatType);
+function createDopplerLut(kind: SpectrumKind): DataTexture {
+  const tex = new DataTexture(buildDopplerLutData(kind), LUT_SIZE, 3, RGBAFormat, FloatType);
   tex.minFilter = NearestFilter; // a interpolação é feita à mão, no shader
   tex.magFilter = NearestFilter;
   tex.wrapS = ClampToEdgeWrapping;
@@ -43,11 +51,14 @@ export interface RelEffects {
   aberration: boolean; // posição aparente (cone de luz)
   doppler: boolean; // desvio de cor
   beaming: boolean; // efeito holofote
+  spectrum: SpectrumKind; // espectro de emissão
+  exposure: number; // ganho linear antes do ajuste à tela
+  pulse: boolean; // pulso de sincronização do laboratório
+  labTime: number; // tempo do laboratório × c, em unidades de espaço
 }
 
 export interface RelMaterialOptions {
   color: ColorRepresentation;
-  objectBeta?: Vector3; // velocidade do objeto / c (lab); default = repouso
   opacity?: number;
   wireframe?: boolean;
   side?: Side;
@@ -69,11 +80,19 @@ export class RelativisticWorld {
     uAberration: { value: 0 },
     uDoppler: { value: 1 },
     uBeaming: { value: 1 },
-    uDopplerLut: { value: createDopplerLut() },
+    uExposure: { value: 1 },
+    uPulse: { value: 0 },
+    uPulsePhase: { value: 0 },
+    uPulseLength: { value: PULSE_LENGTH },
+    uDopplerLut: { value: createDopplerLut('sol') },
     uLutSize: { value: LUT_SIZE },
     uLogShiftMin: { value: LOG_SHIFT_MIN },
     uLogShiftMax: { value: LOG_SHIFT_MAX },
   };
+
+  private readonly luts = new Map<SpectrumKind, DataTexture>([
+    ['sol', this.globals.uDopplerLut.value],
+  ]);
 
   private materials: ShaderMaterial[] = [];
 
@@ -81,19 +100,9 @@ export class RelativisticWorld {
     const opacity = opts.opacity ?? 1;
     const material = new ShaderMaterial({
       uniforms: {
-        // globais (mesma referência ⇒ um update atinge todo mundo)
-        uBeta: this.globals.uBeta,
-        uPlayerPos: this.globals.uPlayerPos,
-        uContraction: this.globals.uContraction,
-        uAberration: this.globals.uAberration,
-        uDoppler: this.globals.uDoppler,
-        uBeaming: this.globals.uBeaming,
-        uDopplerLut: this.globals.uDopplerLut,
-        uLutSize: this.globals.uLutSize,
-        uLogShiftMin: this.globals.uLogShiftMin,
-        uLogShiftMax: this.globals.uLogShiftMax,
-        // por objeto
-        uObjectBeta: { value: (opts.objectBeta ?? new Vector3()).clone() },
+        // mesma referência ⇒ um update atinge todos os materiais
+        ...this.globals,
+        uShaded: { value: opts.wireframe ? 0 : 1 },
         uBaseColor: { value: new Color(opts.color) },
         uOpacity: { value: opacity },
       },
@@ -115,11 +124,24 @@ export class RelativisticWorld {
     this.globals.uAberration.value = e.aberration ? 1 : 0;
     this.globals.uDoppler.value = e.doppler ? 1 : 0;
     this.globals.uBeaming.value = e.beaming ? 1 : 0;
+    this.globals.uExposure.value = e.exposure;
+    this.globals.uPulse.value = e.pulse ? 1 : 0;
+    this.globals.uPulsePhase.value = (e.labTime / PULSE_LENGTH) % 1;
+    this.globals.uDopplerLut.value = this.lut(e.spectrum);
+  }
+
+  private lut(kind: SpectrumKind): DataTexture {
+    let tex = this.luts.get(kind);
+    if (!tex) {
+      tex = createDopplerLut(kind);
+      this.luts.set(kind, tex);
+    }
+    return tex;
   }
 
   dispose(): void {
     for (const m of this.materials) m.dispose();
     this.materials.length = 0;
-    this.globals.uDopplerLut.value.dispose();
+    this.luts.forEach((tex) => tex.dispose());
   }
 }

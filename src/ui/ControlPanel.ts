@@ -7,6 +7,9 @@ function betaForGamma(g: number): number {
   return Math.sqrt(1 - 1 / (g * g));
 }
 
+/** Telas de celular: o painel aberto cobriria a cena. Mesma regra em style.css. */
+const SMALL_SCREEN = '(max-width: 700px), (max-height: 500px)';
+
 /**
  * Painel de controle (lil-gui) ligado ao simulador. Os controles são
  * SENSÍVEIS AO MODO: só aparecem os parâmetros relevantes ao modo atual.
@@ -44,6 +47,10 @@ export function createControlPanel(sim: Simulator): GUI {
   const cP5 = fVel.add({ fn: () => setBeta(betaForGamma(5)) }, 'fn').name(t('presetG5'));
   const cP10 = fVel.add({ fn: () => setBeta(betaForGamma(10)) }, 'fn').name(t('presetG10'));
   const cAxis = fVel.add(s, 'betaAxis', ['x', 'y', 'z']).name(t('axis'));
+  const cFollow = fVel
+    .add(s, 'betaFollowsLook')
+    .name(t('betaFollows'))
+    .onChange(() => applyVisibility());
   const cWalk = fVel.add(sim.fp, 'walkBeta', 0, 0.99, 0.001).name(t('walk'));
 
   // ── Efeitos relativísticos (todos os modos) ──
@@ -52,6 +59,14 @@ export function createControlPanel(sim: Simulator): GUI {
   fFx.add(s, 'aberration').name(t('fxAberration'));
   fFx.add(s, 'doppler').name(t('fxDoppler'));
   fFx.add(s, 'beaming').name(t('fxBeaming'));
+
+  // ── Luz e cor ──
+  const fLight = gui.addFolder(t('folderLight'));
+  fLight
+    .add(s, 'spectrum', { [t('spectrumSun')]: 'sol', [t('spectrumLed')]: 'led' })
+    .name(t('spectrum'));
+  fLight.add(s, 'exposureStops', -8, 4, 0.5).name(t('exposure'));
+  fLight.add(s, 'pulse').name(t('pulse'));
 
   // ── Mais (avançado, recolhido) ──
   const fMore = gui.addFolder(t('folderMore'));
@@ -63,7 +78,7 @@ export function createControlPanel(sim: Simulator): GUI {
   fMore.add(s, 'c', 4, 60, 1).name(t('cLabel'));
   fMore.add(s, 'animate').name(t('clocksRunning'));
   fMore.add({ fn: () => sim.resetClocks() }, 'fn').name(t('resetClocks'));
-  fMore.add({ fn: () => sim.resetCamera() }, 'fn').name(t('resetCamera'));
+  const cReset = fMore.add({ fn: () => sim.resetCamera() }, 'fn').name(t('resetCamera'));
   fMore.close();
 
   // ── Visibilidade por modo ──
@@ -71,7 +86,9 @@ export function createControlPanel(sim: Simulator): GUI {
   function applyVisibility(): void {
     const showBeta = s.mode === 'lab' || s.mode === 'eye';
     betaGroup.forEach((c) => c.show(showBeta));
-    cAxis.show(s.mode === 'lab'); // direção só no laboratório
+    cFollow.show(s.mode === 'eye');
+    cAxis.show(s.mode === 'lab' || (s.mode === 'eye' && !s.betaFollowsLook));
+    cReset.show(s.mode === 'lab');
     cWalk.show(s.mode === 'firstPerson'); // velocidade da 1ª pessoa
     cLook.show(s.mode === 'firstPerson'); // sensib. mouse só na 1ª pessoa
   }
@@ -82,6 +99,7 @@ export function createControlPanel(sim: Simulator): GUI {
     applyVisibility();
   };
   applyVisibility();
+  if (window.matchMedia(SMALL_SCREEN).matches) gui.close();
 
   return gui;
 }

@@ -40,6 +40,8 @@ export function buildLabScene(world: RelativisticWorld): Group {
     const mesh = new Mesh(geo, world.createMaterial({ color }));
     mesh.position.set(pos[0], pos[1], pos[2]);
     if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+    // O shader desloca os vértices: a posição de repouso não diz se aparece na tela.
+    mesh.frustumCulled = false;
     group.add(mesh);
     return mesh;
   };
@@ -52,6 +54,7 @@ export function buildLabScene(world: RelativisticWorld): Group {
     world.createMaterial({ color: 0x223052, wireframe: true }),
   );
   floor.position.y = -7;
+  floor.frustumCulled = false;
   group.add(floor);
 
   // ── régua de medição ao longo de x (bem subdividida p/ contrair suave) ──
@@ -76,9 +79,8 @@ export function buildLabScene(world: RelativisticWorld): Group {
   // ── galeria de formas variadas, em anel ao redor do observador ──
   // claras (branco levemente azulado) para o Doppler ficar bem visível
   const SH = 0xeef1ff;
-  // Nota: a cor do Doppler é calculada por VÉRTICE (otimização). Por isso os
-  // poliedros de Platão e cone/cilindro são SUBDIVIDIDOS (detail / segments) —
-  // senão a cor não-linear facetaria nas faces grandes. Custo desprezível.
+  // As malhas são subdivididas porque a posição vista é calculada por vértice e
+  // uma aresta reta em repouso aparece curva.
   const shapes: Array<{ geo: BufferGeometry; rot?: [number, number, number] }> = [
     { geo: new SphereGeometry(3, 32, 20) },
     { geo: new IcosahedronGeometry(3, 2) },

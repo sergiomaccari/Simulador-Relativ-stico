@@ -4,8 +4,8 @@ import { Vector3 } from 'three';
  * Núcleo de Relatividade Especial.
  *
  * Toda a "física" do laboratório nasce aqui. As mesmas fórmulas estão
- * replicadas no shader GLSL (em `shaders/relativistic.vert.glsl`), porque a
- * GPU precisa recalculá-las por vértice; aqui no lado da CPU elas servem para
+ * replicadas em GLSL (em `shaders/relativity.glsl`), porque a
+ * GPU precisa recalculá-las a cada quadro; aqui no lado da CPU elas servem para
  * o HUD (γ, contração, dilatação do tempo) e para validar a matemática.
  *
  * Convenção: trabalhamos sempre com a velocidade adimensional
@@ -14,7 +14,7 @@ import { Vector3 } from 'three';
  * relógios em tempo real (ver `Simulator`).
  */
 
-/** Maior |β| permitido — evita γ → ∞ e divisões por zero. */
+/** Maior |β| permitido; evita γ → ∞ e divisões por zero. */
 export const BETA_MAX = 0.9999;
 
 /** Fator de Lorentz γ = 1 / sqrt(1 − β²) a partir do módulo de β. */
@@ -38,55 +38,36 @@ export function contraction(beta: number): number {
 }
 
 /**
- * Adição relativística de velocidades (composição de boosts).
- *
- * Combina a velocidade `u` (β) com um boost `v` (β), retornando a velocidade
- * resultante (β) no novo referencial. Decompõe `u` em componentes paralela e
- * perpendicular a `v`:
- *
- *      u' = ( u∥ + v + u⊥/γ_v ) / ( 1 + u·v )
- *
- * Para u·v pequeno cai na soma galileana u + v; perto de c satura em |β| < 1.
+ * Posição MEDIDA: onde o ponto está no instante t' = 0 do observador, que passa
+ * pela origem com velocidade β. `x` é a posição de repouso no laboratório.
+ * Só a componente paralela a β muda: x∥ → x∥/γ.
  */
-export function velocityAdd(u: Vector3, v: Vector3, out = new Vector3()): Vector3 {
-  const v2 = v.dot(v);
-  if (v2 < 1e-12) return out.copy(u); // boost nulo
-  const gv = 1 / Math.sqrt(Math.max(1 - v2, 1e-12));
-  const uv = u.dot(v);
-
-  // u∥ = (u·v / |v|²) v   ;   u⊥ = u − u∥
-  const uPar = v.clone().multiplyScalar(uv / v2);
-  const uPerp = u.clone().sub(uPar);
-
-  // (u∥ + v + u⊥/γ) / (1 + u·v)
-  return out
-    .copy(uPar)
-    .add(v)
-    .add(uPerp.multiplyScalar(1 / gv))
-    .multiplyScalar(1 / (1 + uv));
+export function measuredPosition(x: Vector3, beta: Vector3): Vector3 {
+  const b2 = beta.lengthSq();
+  if (b2 < 1e-20) return x.clone();
+  const k = ((1 / gammaVec(beta) - 1) * beta.dot(x)) / b2;
+  return x.clone().addScaledVector(beta, k);
 }
 
 /**
- * Fator Doppler relativístico (razão de frequências observada/emitida).
- *
- *      D = f_obs / f_emit = 1 / [ γ (1 + β·n̂) ]
- *
- * `betaSource` é a velocidade da fonte no referencial do observador (β) e
- * `lineOfSight` (n̂) aponta do observador para a posição aparente da fonte.
- *  - fonte se aproximando  → D > 1  (blueshift)
- *  - fonte se afastando    → D < 1  (redshift)
+ * Posição VISTA: a luz que chega agora saiu do ponto em t = −|x| (c = 1) no
+ * laboratório; o boost desse evento dá r = x + [(γ−1)(β·x)/β² + γ|x|] β.
  */
-export function dopplerFactor(betaSource: Vector3, lineOfSight: Vector3): number {
-  const n = lineOfSight.clone().normalize();
-  const b = betaSource.length();
-  const g = gamma(b);
-  const denom = g * (1 + betaSource.dot(n));
-  return 1 / Math.max(denom, 1e-4);
+export function apparentPosition(x: Vector3, beta: Vector3): Vector3 {
+  const b2 = beta.lengthSq();
+  if (b2 < 1e-20) return x.clone();
+  const g = gammaVec(beta);
+  return x.clone().addScaledVector(beta, ((g - 1) * beta.dot(x)) / b2 + g * x.length());
 }
 
-/** Razão de comprimentos de onda λ_obs/λ_emit = 1/D (>1 = redshift). */
-export function wavelengthShift(betaSource: Vector3, lineOfSight: Vector3): number {
-  return 1 / dopplerFactor(betaSource, lineOfSight);
+/**
+ * Fator Doppler D = f_obs/f_emit = γ (1 + β·x̂) de um ponto em repouso no
+ * laboratório, com x̂ a direção em que ele está no laboratório. Equivale a
+ * 1/[γ(1 − β·n̂)], com n̂ a direção APARENTE. Não depende de como se desenha.
+ */
+export function dopplerFactor(x: Vector3, beta: Vector3): number {
+  const len = x.length();
+  return gammaVec(beta) * (1 + (len > 0 ? beta.dot(x) / len : 0));
 }
 
 /** Energia cinética relativística em unidades de m c²: (γ − 1). */

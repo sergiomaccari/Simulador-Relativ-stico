@@ -5,13 +5,13 @@ import {
   Vector3,
   Euler,
   Color,
-  ColorManagement,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RelativisticWorld, type RelEffects } from './RelativisticWorld';
 import { FirstPersonController } from './FirstPersonController';
 import { buildLabScene, AXES } from '../core/scene-presets';
 import { gamma, BETA_MAX } from '../core/minkowski';
+import type { SpectrumKind } from '../core/spectrum';
 
 export type SimMode = 'lab' | 'eye' | 'firstPerson';
 
@@ -28,6 +28,10 @@ export interface SimState {
   aberration: boolean;
   doppler: boolean;
   beaming: boolean;
+  spectrum: SpectrumKind; // espectro emitido: contínuo ou três faixas estreitas
+  exposureStops: number; // exposição em passos de 2×
+  pulse: boolean; // pulso de sincronização: o laboratório pisca em uníssono
+  betaFollowsLook: boolean; // modo olho: β acompanha o olhar ou fica no eixo
   animate: boolean; // relógios correndo
   quality: 'alta' | 'baixa'; // resolução de render (baixa = mais leve)
 }
@@ -57,6 +61,10 @@ export class Simulator {
     aberration: false,
     doppler: true,
     beaming: true,
+    spectrum: 'sol',
+    exposureStops: 0,
+    pulse: false,
+    betaFollowsLook: true,
     animate: true,
     quality: 'alta',
   };
@@ -102,14 +110,11 @@ export class Simulator {
   private readonly eyeForward = new Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
-    // Cores em espaço de display direto: o shader já devolve a cor percebida.
-    ColorManagement.enabled = false;
-
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.setQuality(this.state.quality);
     this.scene.background = new Color(0x05060a);
 
-    this.camera = new PerspectiveCamera(60, 1, 0.05, 4000);
+    this.camera = new PerspectiveCamera(60, 1, 0.1, 12000);
     this.camera.position.set(38, 26, 52);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -145,21 +150,22 @@ export class Simulator {
 
     // arrastar para girar o olhar no modo "olho do observador"
     const dom = this.renderer.domElement;
-    dom.addEventListener('mousedown', (e) => this.onEyeDown(e));
-    window.addEventListener('mousemove', (e) => this.onEyeMove(e));
-    window.addEventListener('mouseup', () => this.onEyeUp());
+    dom.addEventListener('pointerdown', (e) => this.onEyeDown(e));
+    window.addEventListener('pointermove', (e) => this.onEyeMove(e));
+    window.addEventListener('pointerup', () => this.onEyeUp());
+    window.addEventListener('pointercancel', () => this.onEyeUp());
   }
 
-  private onEyeDown(e: MouseEvent): void {
-    if (this.state.mode !== 'eye' || e.button !== 0) return;
+  private onEyeDown(e: PointerEvent): void {
+    if (this.state.mode !== 'eye' || e.button !== 0 || !e.isPrimary) return;
     this.eyeDragging = true;
     this.eyeLastX = e.clientX;
     this.eyeLastY = e.clientY;
     this.renderer.domElement.style.cursor = 'grabbing';
   }
 
-  private onEyeMove(e: MouseEvent): void {
-    if (this.state.mode !== 'eye' || !this.eyeDragging) return;
+  private onEyeMove(e: PointerEvent): void {
+    if (this.state.mode !== 'eye' || !this.eyeDragging || !e.isPrimary) return;
     // mouseup perdido (menu de contexto, alt-tab no meio do arrasto): se o
     // botão principal não está mais pressionado, encerra o arrasto
     if ((e.buttons & 1) === 0) {
@@ -182,6 +188,7 @@ export class Simulator {
   }
 
   resetCamera(): void {
+    if (this.state.mode !== 'lab') return;
     this.camera.position.set(38, 26, 52);
     this.controls.target.set(0, 0, 0);
   }
@@ -220,7 +227,23 @@ export class Simulator {
     requestAnimationFrame(loop);
   }
 
+  /** Troca de modo já, sem esperar o próximo quadro. */
+  setMode(mode: SimMode): void {
+    this.state.mode = mode;
+    if (mode === this.lastMode) return;
+    this.applyMode(mode);
+    this.lastMode = mode;
+  }
+
+  /** Aponta o olhar do modo olho (radianos; yaw 0 = para +x, positivo à esquerda). */
+  setEyeLook(yaw: number, pitch: number): void {
+    this.eyeYaw = -Math.PI / 2 + yaw;
+    this.eyePitch = pitch;
+  }
+
   private applyMode(mode: SimMode): void {
+    // fora do laboratório a câmera É o observador: por padrão, mostra o que ele vê
+    this.state.aberration = mode !== 'lab';
     const dom = this.renderer.domElement;
     if (mode === 'firstPerson') {
       this.controls.enabled = false;
@@ -259,6 +282,7 @@ export class Simulator {
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    this.setQuality(this.state.quality);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -267,10 +291,7 @@ export class Simulator {
   private tick(dt: number): void {
     const s = this.state;
 
-    if (s.mode !== this.lastMode) {
-      this.applyMode(s.mode);
-      this.lastMode = s.mode;
-    }
+    this.setMode(s.mode);
 
     // Pausado = 1ª pessoa com o mouse solto (após Esc/alt-tab).
     const paused = s.mode === 'firstPerson' && !this.fp.isLocked;
@@ -282,13 +303,13 @@ export class Simulator {
       this.playerPos.set(0, 0, 0);
       this.controls.update();
     } else if (s.mode === 'eye') {
-      // parado na origem; você "se move" PARA ONDE OLHA (β segue o olhar),
-      // então virar o olho gira a direção do movimento e muda de onde vêm as cores
+      // na origem: β segue o olhar ou fica preso ao eixo escolhido
       g = gamma(s.betaMag);
       this.eyeEuler.set(this.eyePitch, this.eyeYaw, 0);
       this.camera.quaternion.setFromEuler(this.eyeEuler);
       this.camera.position.set(0, 0, 0);
-      this.camera.getWorldDirection(this.eyeForward);
+      if (s.betaFollowsLook) this.camera.getWorldDirection(this.eyeForward);
+      else this.eyeForward.copy(AXES[s.betaAxis]);
       this.beta.copy(this.eyeForward).multiplyScalar(Math.min(s.betaMag, BETA_MAX));
       this.playerPos.set(0, 0, 0);
     } else if (!paused) {
@@ -311,6 +332,10 @@ export class Simulator {
       aberration: s.aberration,
       doppler: s.doppler,
       beaming: s.beaming,
+      spectrum: s.spectrum,
+      exposure: 2 ** s.exposureStops,
+      pulse: s.pulse,
+      labTime: this.readout.labTime * s.c,
     };
     this.world.update(effects);
 

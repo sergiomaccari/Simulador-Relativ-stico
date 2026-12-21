@@ -186,3 +186,28 @@ body {
   --font-size: 12px;
   --title-background-color: rgba(20, 26, 40, 0.95);
 }
+
+.sem-interface #hud,
+.sem-interface #hint,
+.sem-interface #topbar,
+.sem-interface .lil-root {
+  display: none !important;
+}
+
+.sem-medidor #hud {
+  display: none;
+}
+
+/* Telas de celular: a cena tem prioridade */
+@media (max-width: 700px), (max-height: 500px) {
+  #topbar,
+  #hint {
+    display: none;
+  }
+  #hud {
+    top: 40px;
+    left: 8px;
+    transform: scale(0.7);
+    transform-origin: top left;
+  }
+}

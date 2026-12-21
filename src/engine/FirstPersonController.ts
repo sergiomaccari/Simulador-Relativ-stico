@@ -121,7 +121,10 @@ export class FirstPersonController {
     this.keys.delete(e.code);
   };
   private onClick = () => {
-    if (!this.locked) this.dom.requestPointerLock();
+    if (this.locked) return;
+    // O navegador pode recusar (janela sem foco, clique logo após o Esc): o aviso
+    // continua na tela e basta clicar de novo. Versões antigas não devolvem Promise.
+    Promise.resolve(this.dom.requestPointerLock()).catch(() => {});
   };
   private onMouseMove = (e: MouseEvent) => {
     if (!this.locked) return;
