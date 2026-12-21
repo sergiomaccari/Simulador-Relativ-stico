@@ -50,18 +50,19 @@
   \vspace{1.0em}
   {\small
   \noindent\textbf{Abstract:} Special Relativity is usually taught through isolated formulas,
-  and students rarely develop a visual intuition of how the world would actually look at
-  speeds close to the speed of light. This work presents an interactive simulator, running
-  in real time in the web browser (TypeScript + Three.js/WebGL), that turns the canonical
-  equations of Special Relativity into a navigable 3D scene: Lorentz contraction, time
-  dilation, relativistic aberration (via the past light cone), the relativistic Doppler
-  effect and relativistic beaming, with color computed by spectral reconstruction based on
-  CIE response curves. All the per-frame visible physics is evaluated per vertex on the GPU,
-  in GLSL shaders, and the spectral-reconstruction integral is solved once on the CPU at
-  start-up, which keeps the simulation interactive even on modest hardware. Three observation modes
-  (orbital laboratory, observer's eye and first person at constant velocity) let the user
-  separate what is \emph{measured} from what is \emph{seen}, which is the central conceptual
-  distinction of relativistic optics.\par
+  and students have few opportunities to see how the world would look at speeds close to the
+  speed of light. This work presents an interactive simulator that runs in the web browser
+  (TypeScript, Three.js and WebGL) and turns the equations of Special Relativity into a
+  navigable 3D scene with Lorentz contraction, time dilation, light travel time (aberration),
+  the relativistic Doppler effect and relativistic beaming. The seen position of each vertex is
+  obtained by applying the Lorentz transformation to the event that emitted the light, and the
+  Doppler factor is computed per pixel, always from the light that reaches the observer. Color
+  comes from the shift of a continuous spectrum weighted by a fit to the CIE 1931 curves
+  (International Commission on Illumination), in linear RGB
+  (red, green and blue). Independent switches separate what
+  is \emph{measured} from what is \emph{seen}. The geometry and Doppler functions agree with the
+  analytic expressions with a largest relative error of $4.6\times10^{-6}$ in 60 cases. The
+  effect of the tool on learning was not evaluated.\par
   }
   \vspace{0.8em}
   {\small\itshape
@@ -74,8 +75,8 @@
 }]
 
 {\let\thefootnote\relax\footnotetext{$^{\star}$ Work developed in the Physics 4
-course. A versão em português deste artigo está disponível no mesmo repositório
-(\texttt{docs/artigo.pdf}).}}
+course. The Portuguese version of this paper is available in the same repository
+(\texttt{docs/simulador-relativistico-pt.pdf}).}}
 
 \section{Introduction}
 
@@ -92,43 +93,44 @@ There is also a recurring conceptual confusion in the introductory study of Spec
 Relativity: treating \emph{measuring} and \emph{seeing} as synonyms. Lorentz contraction
 is a fact of \emph{measurement} (the simultaneous recording, in the observer's frame, of
 the two ends of an object); the \emph{image} captured by an eye or a camera, on the other
-hand, combines past events, because light has a finite speed. Terrell (1959) and Penrose
-(1959) showed, independently, that a fast object of small angular size does not look
-flattened in a photograph, but rotated. Distinguishing these two concepts requires
-visualizing the two stages separately, which is unfeasible with static figures.
+hand, combines past events, because light has a finite speed. Two results from 1959 made this
+difference widely known: Penrose (1959) showed that a moving sphere keeps a circular outline,
+and Terrell (1959) that the image of a fast object of small angular size does not look
+flattened, but rotated. Distinguishing the two concepts requires visualizing the two stages
+separately, which is more difficult with static figures.
 
-Attacking this gap through interactive visualization is not a new idea, and the most
-influential reference comes from the MIT Game Lab. The game \emph{A Slower Speed of Light}
-(Kortemeyer et al., 2013) places the player in a world where the speed of light drops
-progressively down to walking pace, and \emph{OpenRelativity} (MIT Game Lab, 2013; Sherin
-et al., 2016) generalizes that engine into an open-source toolkit for the Unity engine.
-These projects established what is now the canonical visual repertoire of the field, that
-is, contraction, aberration, Doppler and beaming applied to a navigable scene, and they
-are the acknowledged inspiration for this work. The difference in scope lies in the
-execution medium and in the intended audience: OpenRelativity presupposes a Unity
-installation and the compilation of a project, whereas the simulator described here was
-written from scratch as a static web page, in TypeScript and GLSL on top of WebGL, which
-opens in any modern browser with no installation and no dedicated hardware. The design
-priority was to lower as far as possible the barrier to entry for the undergraduate
-student who simply wants to see the phenomenon.
+Interactive visualization of these effects is not a new idea. Weiskopf et al. (2006) describe
+first-person simulations, taken to exhibitions, in which the effects can be switched on and off
+separately. The Real Time Relativity program (Savage et al., 2007) was used in a first-year
+university laboratory and also allows the Doppler effect and the brightness variation to be
+switched off. Kraus (2008) discusses the use of first-person visualizations in teaching and
+notes that they make evident the difference between visual observation and measurement. At the
+MIT Game Lab, the game \emph{A Slower Speed of Light} (Kortemeyer et al., 2013) places the
+player in a world where the speed of light drops progressively down to walking pace, and
+\emph{OpenRelativity} (MIT Game Lab, 2013; Sherin et al., 2016) offers an open-source toolkit
+for the Unity engine. Running in the browser is not new either: the open project by Gifford
+(2020), the closest technical precedent, uses WebGL (\emph{Web Graphics Library}, the browser's
+graphics interface), has controls for the Doppler effect and brightness, and allows the light
+travel time to be suppressed.
 
-This work presents an interactive simulator that fills this gap. It is a single-page web
-application, written in TypeScript on top of the Three.js library (WebGL), in which all
-the relativistic physics is evaluated \emph{per vertex} on the graphics card, in GLSL
-shaders. The user adjusts the fraction of the speed of light, $\beta = v/c$, and
-immediately observes the combined effect (or each effect in isolation, since every effect
-can be switched on and off individually) of Lorentz contraction, retarded time (apparent
-position), the relativistic Doppler effect and beaming on the same three-dimensional
-scene.
+This work does not propose a new effect, method or platform. It brings together, in an open web
+application with an interface in Portuguese and English, effects that can be isolated one by one
+and a numerical validation published with the code. OpenRelativity and the MIT game inspired the
+proposal. Gifford's project was the source of the ideas of solving the emission event in the
+laboratory frame before the Lorentz transformation, computing color per pixel, lighting the
+scene and showing a synchronization pulse; no code was copied. The application is a single page,
+written in TypeScript on top of the Three.js library, and the visible physics is evaluated on
+the graphics card (GPU), in \emph{shaders} (graphics card programs) written in GLSL, the WebGL
+shading language. The user adjusts the fraction of the speed of light, $\beta = v/c$, and
+observes the combined effect, or each effect in isolation, of Lorentz contraction, light travel
+time, the Doppler effect and beaming on the same three-dimensional scene.
 
-The physical scope was restricted to Special Relativity in the simple regime, consistent
-with the Physics 4 syllabus: sources and observer move with \emph{constant velocity},
-without relativistic acceleration and without General Relativity effects. This
-restriction is sufficient to correctly reproduce the most striking visual phenomena of
-high-speed motion, and the corresponding theoretical background (Nussenzveig, 2014;
-Griffiths, 2017) is developed in Section~2. Section~3 describes the implementation
-methodology (architecture, GPU algorithms and observation modes), Section~4 presents the
-results and the limitations of the model, and Section~5 concludes.
+The physical scope is Special Relativity at an introductory level: the objects are at rest in
+the laboratory and the observer moves with \emph{constant velocity}, without acceleration and
+without General Relativity effects. The theoretical background (Nussenzveig, 2014; Griffiths,
+2017) is developed in Section~2. Section~3 describes the implementation (architecture, GPU
+algorithm and observation modes), Section~4 presents the results, the validation and the
+limitations of the model, and Section~5 concludes.
 
 \section{Theoretical Background}
 
@@ -137,9 +139,10 @@ results and the limitations of the model, and Section~5 concludes.
 Special Relativity rests on two postulates (Einstein, 1905): (i) the laws of physics have
 the same form in every inertial frame; (ii) light propagates in vacuum with the same
 speed $c$ in every inertial frame, regardless of the motion of the source or of the
-observer. The second postulate, imposed by the experimental evidence of Michelson and
-Morley (1887), breaks with Galilean kinematics and forces a revision of the concepts of
-space, time and simultaneity.
+observer. The experiment of Michelson and Morley (1887), which did not detect the motion of the
+Earth relative to the ether, is compatible with the second postulate but does not prove it,
+since it does not test independence from the motion of the source. The postulate breaks with
+Galilean kinematics and forces a revision of the concepts of space, time and simultaneity.
 
 For two inertial frames $S$ and $S'$, with $S'$ moving with velocity $v$ along the $x$
 axis of $S$ and origins coinciding at $t = t' = 0$, the postulates lead to the
@@ -160,15 +163,17 @@ with the central dimensionless quantities of the whole theory:
 \end{equation}
 The transformation preserves the invariant interval
 $s^{2} = c^{2}t^{2} - x^{2} - y^{2} - z^{2}$, which guarantees that $c$ is the same for
-all observers. The simulator always works with the dimensionless velocity
-$\vec{\beta} = \vec{v}/c$, so the geometry never depends explicitly on $c$; the numerical
-value of $c$ only reappears when converting intervals to seconds.
+all observers. In this work, $S$ is the laboratory frame, where the objects of the scene are at
+rest, and $S'$ is the observer's frame. The simulator uses the dimensionless velocity
+$\vec{\beta} = \vec{v}/c$, so the geometry does not depend explicitly on $c$; the numerical
+value of $c$ only reappears when converting distances to seconds. From
+Section~\ref{sec:conedeluz} onward, $c = 1$ is adopted, except where $c$ is written out.
 
 \subsection{Length contraction and time dilation}
 
 The two classic kinematic effects follow from Eq.~\eqref{eq:lorentz}. A ruler of proper
-length $L_{0}$, at rest in $S'$ and aligned with the motion, has its two ends recorded
-\emph{at the same instant} by an observer in $S$; the measured length is
+length $L_{0}$, at rest in $S$ and aligned with the motion, has its two ends recorded
+\emph{at the same instant} $t'$ by the observer in $S'$; the measured length is
 \begin{equation}
   L = \frac{L_{0}}{\gamma} = L_{0}\sqrt{1-\beta^{2}}.
   \label{eq:contracao}
@@ -179,9 +184,9 @@ measured in $S$ with the dilated interval
   \Delta t = \gamma\,\Delta\tau \geq \Delta\tau .
   \label{eq:dilatacao}
 \end{equation}
-Both effects are displayed directly by the simulator: contraction is applied to the
-geometry per vertex; dilation is shown by two analog clocks in the readout panel, with
-$d\tau = dt/\gamma$ integrated every frame.
+Both effects appear in the simulator: contraction is applied to the geometry per vertex;
+dilation is shown by two clocks in the readout panel, with $d\tau = dt/\gamma$ integrated every
+frame.
 
 \subsection{Relativistic velocity addition}
 
@@ -198,184 +203,186 @@ Decomposing $\vec{u}$ into components parallel and perpendicular to $\vec{v}$,
 \end{equation}
 Eq.~\eqref{eq:veladd} recovers the Galilean limit when $|\vec{u}|, |\vec{v}| \ll 1$ and
 saturates at $c$: for collinear motion, $u' = (u+v)/(1+uv)$, so that $u = 1$ (light)
-implies $u' = 1$ for any $v$; the second postulate is respected automatically. The factor
-$1/\gamma_{v}$ in the transverse component is the geometric origin of the aberration of
-light. This equation is implemented in the physics core of the simulator and replicated
-in GLSL in the vertex shader, where it is evaluated vertex by vertex to compose the
-velocity of each object with that of the observer, guaranteeing $|\vec{\beta}| < 1$ for
-any combination.
+implies $u' = 1$ for any $v$; the second postulate is respected automatically. The aberration of
+light already exists in classical physics, to first order in $v$; the factor $1/\gamma_{v}$ in
+the transverse component is its relativistic correction. Eq.~\eqref{eq:veladd} is included here
+for completeness and is \emph{not} used by the simulator: since no object moves in the
+laboratory, there are no velocities to compose.
 
 \subsection{Measuring is not seeing: the past light cone}
 \label{sec:conedeluz}
 
-\emph{Measuring} is an idealized, simultaneous operation in the observer's frame; it is
-what the Lorentz transformation describes. \emph{Seeing}, on the other hand, is capturing
-at a single point, the eye, all the light rays arriving now. Since light has a finite
-speed, the photons reaching the eye at this instant left different points of the source
-at \emph{different instants in the past}. The image is not an instantaneous portrait, but
-a stitching of events on the past light cone of the observation event.
+\emph{Measuring} is an idealized, simultaneous operation in the observer's frame; it is what
+Lorentz contraction describes. \emph{Seeing}, on the other hand, is capturing at a single point,
+the eye, all the light rays arriving now. Since light has a finite speed, the light reaching the
+eye at this instant left different points of the scene at \emph{different instants in the past}.
+The image gathers events on the past light cone of the observation event, not the state of the
+scene at a single instant.
 
-Consider the observer at the origin, at time $t = 0$, and a source point with position
-$\vec{r}$ (at $t=0$) and constant velocity $\vec{u}$ (in units of $c$). The past instant
-$\tau \leq 0$ at which this point emitted the light arriving now satisfies the
-\emph{retarded-time condition} $|\vec{r} + \vec{u}\,\tau| = -\tau$, which squared gives
-the quadratic equation
+Consider an observer passing through the laboratory origin at $t = t' = 0$ with velocity
+$\vec{\beta}$, and a point at rest in the laboratory at position $\vec{x}$. The \emph{measured}
+position is the one the point occupies at $t' = 0$. By Eq.~\eqref{eq:lorentz}, this event occurs
+at $t = \vec{\beta}\cdot\vec{x}$ in the laboratory, and only the component parallel to
+$\vec{\beta}$ changes, from $x_{\parallel}$ to $x_{\parallel}/\gamma$:
 \begin{equation}
-  \bigl(|\vec{u}|^{2}-1\bigr)\,\tau^{2}
-  + 2\,(\vec{r}\cdot\vec{u})\,\tau
-  + |\vec{r}|^{2} = 0 .
-  \label{eq:quadratica}
+  \vec{r}_{\mathrm{meas}} = \vec{x} + \left(\frac{1}{\gamma}-1\right)
+  \frac{\vec{\beta}\cdot\vec{x}}{\beta^{2}}\,\vec{\beta} .
+  \label{eq:medida}
 \end{equation}
-Of the two real roots, the physical solution is the \emph{retarded} root ($\tau \leq 0$,
-on the past light cone); the other would correspond to the future cone, meaningless for
-an observation. The \emph{apparent position} of the point, that is, the direction from
-which the light actually arrives, is
+
+The \emph{seen} position is that of the event at which the point emitted the light arriving now.
+In the laboratory the point is at rest, and light travels the distance $|\vec{x}|$; hence the
+emission occurred at $t = -|\vec{x}|$. The Lorentz transformation of the event
+$(-|\vec{x}|,\,\vec{x})$ gives $r_{\parallel} = \gamma(x_{\parallel} + \beta|\vec{x}|)$ and
+preserves the perpendicular component:
 \begin{equation}
-  \vec{r}_{\mathrm{ap}} = \vec{r} + \vec{u}\,\tau_{\mathrm{ret}} .
-  \label{eq:aparente}
+  \vec{r}_{\mathrm{seen}} = \vec{x} + \left[(\gamma-1)
+  \frac{\vec{\beta}\cdot\vec{x}}{\beta^{2}} + \gamma\,|\vec{x}|\right]\vec{\beta} .
+  \label{eq:vista}
 \end{equation}
-The simulator solves Eq.~\eqref{eq:quadratica} for \emph{every vertex} of the scene,
-every frame. Table~\ref{tab:medirver} summarizes the conceptual distinction that
-organizes the whole implementation.
+Since the point is at rest in $S$, the emission time is immediate, and there is no need to solve
+an equation for the retarded time. Table~\ref{tab:medirver} summarizes the distinction that
+organizes the implementation.
 
 \begin{table}[t]
   \centering
-  \caption{Measuring versus seeing: the central distinction of relativistic optics and
-           its correspondence with the stages of the simulator.}
+  \caption{Measuring and seeing: differences and correspondence with the simulator. The Doppler
+           effect and beaming belong to the received light and do not apply to measurement.}
   \label{tab:medirver}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}lll@{}}
     \toprule
-    Aspect & Measure (Lorentz) & See (light cone) \\
+    Aspect & Measure & See \\
     \midrule
-    Operation  & simultaneous in the frame & capture at a point \\
-    Length     & contraction $1/\gamma$    & apparent rotation \\
-    Direction  & --- (no effect)           & aberration \\
-    Frequency  & --- (local measure)       & Doppler $D$ \\
-    Brightness & --- (no effect)           & beaming $D^{3}$ \\
-    In the shader & vertex boost           & $\tau_{\mathrm{ret}}$, $D$, color \\
+    Events     & simultaneous at $t'=0$    & on the past light cone \\
+    Shape      & contraction $1/\gamma$    & rotation (small object) \\
+    Direction  & $\tan\theta'=\gamma\tan\theta$ & aberration, Eq.~\eqref{eq:aberracao} \\
+    Frequency  & does not apply            & Doppler $D$ \\
+    Brightness & does not apply            & beaming $D^{4}$ \\
+    In the program & Eq.~\eqref{eq:medida} & Eq.~\eqref{eq:vista}, $D$ and color \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\subsection{Aberration and the Terrell--Penrose rotation}
+\subsection{Aberration, Penrose's sphere and Terrell rotation}
 
-Aberration is the change in the apparent direction of a light ray when changing frames.
-Applying Eq.~\eqref{eq:veladd} to a light ray yields the closed form
+Aberration is the change in the arrival direction of a light ray when changing frames. With
+$\theta$ and $\theta'$ the angles between the line of sight and $\vec{\beta}$ in the laboratory
+and in the observer's frame, Eq.~\eqref{eq:vista} has modulus
+$|\vec{r}_{\mathrm{seen}}| = \gamma(1+\beta\cos\theta)\,|\vec{x}|$, and the ratio
+$r_{\parallel}/|\vec{r}_{\mathrm{seen}}|$ gives
 \begin{equation}
-  \cos\theta' = \frac{\cos\theta + \beta}{1 + \beta\cos\theta},
+  \cos\theta' = \frac{\cos\theta + \beta}{1 + \beta\cos\theta}.
   \label{eq:aberracao}
 \end{equation}
-where $\theta$ and $\theta'$ are the angles between the line of sight and the direction
-of motion in the two frames. For $\beta \to 1$, almost the entire celestial sphere is
-compressed forward: the whole sky seems to tip toward the direction of motion. In the
-simulator, Eq.~\eqref{eq:aberracao} is not written explicitly: it \emph{emerges} from the
-combination of the Lorentz boost with the displacement to the apparent position of
-Eq.~\eqref{eq:aparente}.
+For $\beta \to 1$, almost the entire celestial sphere is concentrated ahead. The program does not
+compute Eq.~\eqref{eq:aberracao}: it is a consequence of Eq.~\eqref{eq:vista} and serves as a
+test.
 
-The same geometry explains the result of Terrell (1959) and Penrose (1959): the light
-coming from the farthest face of an object left earlier, when the object was somewhere
-else; the observer simultaneously sees the front face and a portion of the face that
-should be geometrically hidden, exactly as they would see an object at rest, but rotated
-by the aberration angle of the line of sight; when the object is seen in the direction
-perpendicular to the motion, this angle $\alpha$ satisfies $\sin\alpha = \beta$. The
-camera does not photograph the contraction; it photographs a rotation. For extended,
-nearby objects there are additional deformations and bending of straight lines, which the
-simulator naturally displays by applying Eq.~\eqref{eq:quadratica} vertex by vertex
-(Figure~\ref{fig:aberracao}).
+Two classic results follow from this geometry. Penrose (1959) showed that the outline of a moving
+sphere remains circular for any observer. Terrell (1959) showed that an object of small angular
+size appears as the object at rest would, but rotated: the light from the farthest face left
+earlier, when the object was somewhere else, and the observer receives light from part of a face
+that would be expected to be hidden. The rotation angle is the deviation of the line of sight by
+aberration; when the object is seen in the direction perpendicular to the motion, this angle
+$\alpha$ satisfies $\sin\alpha = \beta$. Extended, nearby objects also show deformations and
+bending of straight lines, because $|\vec{x}|$ varies from point to point
+(Figure~\ref{fig:lado}).
 
 \subsection{Relativistic Doppler effect}
 
-Motion also changes the frequency of the received light. With $\hat{n}$ the unit vector
-pointing from the observer to the source and $\vec{\beta}$ the velocity of the source as
-measured in the observer's frame, the relativistic \emph{Doppler factor} is
+Motion also changes the frequency of the received light. Let $\hat{x} = \vec{x}/|\vec{x}|$ be the
+direction of the point in the laboratory,
+$\hat{n} = \vec{r}_{\mathrm{seen}}/|\vec{r}_{\mathrm{seen}}|$ the direction in which it is seen,
+both from the observer to the object, and $\vec{\beta}$ the velocity of the observer. The
+relativistic \emph{Doppler factor} is
 \begin{equation}
   D = \frac{f_{\mathrm{obs}}}{f_{\mathrm{emit}}}
-    = \frac{1}{\gamma\,\bigl(1 + \vec{\beta}\cdot\hat{n}\bigr)} ,
+    = \gamma\,\bigl(1 + \vec{\beta}\cdot\hat{x}\bigr)
+    = \frac{1}{\gamma\,\bigl(1 - \vec{\beta}\cdot\hat{n}\bigr)} ,
   \label{eq:doppler}
 \end{equation}
-a result of the Lorentz transformation of the wave four-vector: the factor $\gamma$ is
-time dilation and the term $1 + \vec{\beta}\cdot\hat{n}$ is the geometric delay/advance.
-The limiting cases are instructive. For longitudinal approach,
-$D = \sqrt{(1+\beta)/(1-\beta)} > 1$ (blueshift); for recession,
-$D = \sqrt{(1-\beta)/(1+\beta)} < 1$ (redshift); and in the transverse direction,
-$D = 1/\gamma < 1$, the so-called \emph{transverse Doppler effect}, a purely relativistic
-effect with no classical analogue and a direct consequence of time dilation. The observed
-wavelength scales as $\lambda_{\mathrm{obs}} = \lambda_{\mathrm{emit}}/D$.
+a result of the Lorentz transformation of the wave four-vector. The two forms are equivalent by
+Eq.~\eqref{eq:aberracao}, and in both the direction is that of the received light. Ahead,
+$D = \sqrt{(1+\beta)/(1-\beta)} > 1$ (blueshift); behind,
+$D = \sqrt{(1-\beta)/(1+\beta)} < 1$ (redshift). The transverse direction requires care: a point
+at $90^{\circ}$ in the laboratory has $D = \gamma > 1$, whereas a point \emph{seen} at
+$90^{\circ}$ by the observer has $D = 1/\gamma < 1$. The latter is the \emph{transverse Doppler
+effect}, with no classical analogue and a consequence of time dilation. The observed wavelength
+is $\lambda_{\mathrm{obs}} = \lambda_{\mathrm{emit}}/D$.
 
 \subsection{Relativistic beaming (headlight effect)}
 
-The specific intensity $I_{\nu}/\nu^{3}$ is a Lorentz invariant; it follows that the
-observed specific intensity transforms as
+Let $I_{\nu}$ be the specific intensity, that is, the intensity per unit frequency. The quantity
+$I_{\nu}/\nu^{3}$ is a Lorentz invariant; it follows that
 \begin{equation}
   I_{\nu,\mathrm{obs}}(\nu_{\mathrm{obs}}) = D^{3}\,I_{\nu,\mathrm{emit}}(\nu_{\mathrm{emit}}),
   \label{eq:beaming}
 \end{equation}
-with corresponding frequencies related by $\nu_{\mathrm{obs}} = D\,\nu_{\mathrm{emit}}$.
-As for the origin of the exponent, one factor of $D$ comes from the increase in the
-energy of each photon, one from the photon arrival rate and $D^{2}$ from the angular
-concentration imposed by aberration, with $D^{-1}$ from the widening of the frequency
-band completing the balance; the frequency-integrated intensity scales as $D^{4}$. The
-visual consequence is the \emph{headlight effect}: whatever lies ahead of the motion
-becomes intensely brighter and bluer; whatever lies behind darkens and reddens.
+with $\nu_{\mathrm{obs}} = D\,\nu_{\mathrm{emit}}$. Color is computed per wavelength. Since
+$I_{\lambda} = I_{\nu}\,c/\lambda^{2}$, the change of variable adds a factor $D^{2}$:
+\begin{equation}
+  I_{\lambda,\mathrm{obs}}(\lambda) = D^{5}\,I_{\lambda,\mathrm{emit}}(D\lambda).
+  \label{eq:d5}
+\end{equation}
+Integrated over all wavelengths, the intensity scales as $D^{4}$. The consequence is the
+\emph{headlight effect}: the received light intensifies ahead and weakens behind. The perceived
+brightness also depends on the emitted spectrum, because the shift brings into the visible range
+light that was not visible, and vice versa.
 
 \subsection{Color by spectral reconstruction}
 \label{sec:cor}
 
-Applying the Doppler shift to an RGB color requires shifting the light \emph{spectrum}
-and measuring the eye's response again, not merely changing the hue on the color wheel.
-The simulator models the emission spectrum as the sum of three \emph{unit-area} Gaussians,
-one per sRGB primary, centered at the dominant wavelengths of those primaries
-($611.4$, $549.1$ and $464.2\,\mathrm{nm}$) and with a full width at half maximum of
-$40\,\mathrm{nm}$, the order of magnitude of the spectral width of a real display emitter.
+A screen color is given by three numbers, RGB (red, green and blue), which do not determine a
+spectrum. Applying the Doppler shift requires assuming an emission spectrum, shifting it and
+recomputing the eye's response. In the default spectrum, called \emph{continuous}, the light
+emitted by a surface is that of a blackbody at $6504\,\mathrm{K}$ multiplied by a reflectance.
+The reflectance combines three bands (blue, green and red), with logistic transitions centered at
+$494$ and $589\,\mathrm{nm}$, with a width parameter of $3\,\mathrm{nm}$, which add up to 1 at
+every wavelength. The band weights are non-negative for every screen color, so each color
+corresponds to a possible emission in the model. This spectrum contains infrared and ultraviolet,
+which the Doppler shift brings into the visible range.
 
-Under a shift $s = \lambda_{\mathrm{obs}}/\lambda_{\mathrm{emit}} = 1/D$, photon number
-conservation implies $f_{\mathrm{obs}}(\lambda) = f_{\mathrm{emit}}(\lambda/s)/s$, so a
-Gaussian remains a Gaussian with its center and width scaled by $s$:
-\begin{equation}
-  \mathcal{N}(\lambda;\,\mu,\,\sigma) \;\longmapsto\;
-  \mathcal{N}(\lambda;\,s\mu,\,s\sigma).
-  \label{eq:lobeshift}
-\end{equation}
-Intensity does not enter here; that is the beaming factor $D^{3}$, applied separately. The
-observed XYZ is then the integral of the shifted spectrum against the eye response curves
-$\bar{x},\bar{y},\bar{z}$ (CIE 1931, $2^{\circ}$), for which we adopt the multi-lobe
-\emph{skewed} Gaussian fit of Wyman et al. (2013).
+The second spectrum, with \emph{three narrow bands}, adds three Gaussians with a full width at
+half maximum of $40\,\mathrm{nm}$, centered at $611.4$, $549.1$ and $464.2\,\mathrm{nm}$. It
+includes no infrared or ultraviolet emission; therefore, at high $\beta$, objects ahead darken,
+even though $D^{4}$ grows. Comparing the two shows that the color seen depends on the emitted
+spectrum.
 
-Since the whole path $\mathrm{RGB} \to$ spectrum $\to$ shift $\to$ CIE $\to
-\mathrm{XYZ} \to \mathrm{RGB}$ is linear in the rest RGB, it collapses, for each $s$, into
-a single $3\times3$ matrix:
+Eq.~\eqref{eq:d5} is split into two parts: the color table stores
+$D\,I_{\lambda,\mathrm{emit}}(D\lambda)$, which conserves the integrated energy, and the remaining
+factor, $D^{4}$, is applied separately, with its own switch. The eye's response is given by the
+CIE 1931 curves $\bar{x},\bar{y},\bar{z}$ ($2^{\circ}$ observer), in the form of the analytic fit
+of Wyman et al. (2013). The integration yields the XYZ values, which are converted to linear RGB.
+Since the whole path is linear in the rest color, it reduces, for each shift
+$s = \lambda_{\mathrm{obs}}/\lambda_{\mathrm{emit}} = 1/D$, to a $3\times3$ matrix:
 \begin{equation}
   \mathbf{C}(s) = \mathbf{M}_{\mathrm{XYZ}\to\mathrm{RGB}}\;\mathbf{P}(s)\;
                   \bigl[\mathbf{M}_{\mathrm{XYZ}\to\mathrm{RGB}}\,\mathbf{P}(1)\bigr]^{-1},
   \label{eq:cormatriz}
 \end{equation}
-where the columns of $\mathbf{P}(s)$ are the XYZ of each shifted primary. The skewed fit
-has no elementary integral against a Gaussian, so the integration is performed numerically
-on the CPU, \emph{once}, at start-up, for $512$ values of $s$ spaced logarithmically over
-$[1/200,\,200]$. The resulting matrices are stored in a texture, and the shader performs
-only one interpolation and one matrix-vector product per vertex, with no exponentials at
-all.
+where each column of $\mathbf{P}(s)$ is the XYZ of one of the three emission bands seen with
+shift $s$. The integration, from $360$ to $830\,\mathrm{nm}$ in steps of $1\,\mathrm{nm}$, is
+performed on the processor (CPU) once for each spectrum, at $1025$ values of $s$ spaced
+logarithmically over $[1/200,\,200]$. Since the number of values is odd, $s = 1$ falls exactly on
+one of them, where $\mathbf{C}(1) = \mathbf{I}$ up to rounding: at rest, the table returns the
+original color.
 
-The normalization in Eq.~\eqref{eq:cormatriz} guarantees $\mathbf{C}(1) = \mathbf{I}$ by
-construction (verified numerically to a maximum error of $2.2\times10^{-16}$): at rest the
-displayed color is \emph{exactly} the rest color, with no need for any corrective
-interpolation between the original and the reconstructed color.
-
-A physical consequence of the model: it does \emph{not reserve} energy in the infrared or
-ultraviolet. At high $\beta$, the three visible Gaussians can be pushed outside the
-perceptible band and the object darkens. This behavior is consistent for a band-limited
-detector such as the eye, although a real broad-spectrum source would replenish part of
-the brightness with radiation coming from outside the visible range (see
-Section~\ref{sec:limitacoes}).
+The matrix and the factor $D^{4}$ act on \emph{linear} RGB, that is, proportional to light
+intensity; only at the end is the value encoded in the sRGB standard used by displays. Before
+that, the color is multiplied by the \emph{exposure}, a gain $2^{n}$ chosen by the user, and
+fitted to what the screen can show. If any channel is negative, the same amount is added to all
+three until it reaches zero, which desaturates the color. If any channel exceeds 1, all three are
+divided by the largest, which keeps the ratio between them and loses the brightness information.
+At high $\beta$, therefore, the brightness ahead can only be compared if the exposure is reduced.
 
 \section{Methodology}
 
-The development was structured in three layers: the physics \emph{core}, the simulation
-\emph{engine} and the \emph{interface}, with the visible physics executed entirely on the
-GPU. The solution is a static web application: there is no physics server; all
-computation runs in the user's browser.
+The code has three layers: the physics \emph{core}, the simulation \emph{engine} and the
+\emph{interface}. The visible geometry and color are computed on the GPU. The solution is a
+static web application: there is no physics server, and all computation runs in the user's
+browser.
 
 \subsection{Technology stack}
 
@@ -406,14 +413,13 @@ Table~\ref{tab:stack} lists the technologies used and their roles.
 
 \subsection{Architecture and data flow}
 
-The code separates three responsibilities: \texttt{core/} (Special Relativity physics,
-with $\gamma(\beta)$ and Minkowski velocity addition, plus predefined scenes),
-\texttt{engine/} (orchestration: rendering loop, observation modes, material factory) and
-\texttt{ui/} (control panel and readout HUD). Every frame, the CPU computes the
-observer's $\vec{\beta}$ vector according to the active mode and hands it to the GPU
-through \emph{uniforms} (shader input variables) shared by reference among all the
-materials in the scene: a single write per frame updates all objects simultaneously,
-without sweeping the material list. Figure~\ref{fig:pipeline} summarizes the flow.
+The code separates three responsibilities: \texttt{core/} (relativity, with $\gamma$, measured
+and seen positions and the Doppler factor; spectral table; scene), \texttt{engine/} (rendering
+loop, observation modes and material factory) and \texttt{ui/} (control panel, readout panel and
+languages). Every frame, the CPU computes the observer's $\vec{\beta}$ vector according to the
+active mode and hands it to the GPU through \emph{uniforms} (shader input variables) shared by
+reference among all materials: a single write per frame updates all objects.
+Figure~\ref{fig:pipeline} summarizes the flow.
 
 \begin{figure}[t]
   \centering
@@ -428,100 +434,67 @@ without sweeping the material list. Figure~\ref{fig:pipeline} summarizes the flo
     ]
     \node[caixa] (cpu) {\textbf{CPU (TypeScript)}, every frame:\\[1pt]
       panel/keyboard $\to$ mode $\to$ $\vec{\beta}$, observer position,\\
-      effect switches $\to$ global \emph{uniforms}};
+      switches and exposure $\to$ \emph{uniforms}};
     \node[caixa, below=of cpu] (vs) {\textbf{GPU: \emph{vertex shader}} (per vertex)};
-    \node[etapa, below=2.5mm of vs] (e1) {1. Lorentz boost: position at the observer's
-      instant $t'=0$\\ $\Rightarrow$ length contraction,
-      Eq.~\eqref{eq:contracao}};
-    \node[etapa, below=of e1] (e2) {2. past light cone: retarded root of
-      Eq.~\eqref{eq:quadratica}\\ $\Rightarrow$ apparent position, aberration};
-    \node[etapa, below=of e2] (e3) {3. Doppler factor $D$ [Eq.~\eqref{eq:doppler}] and
-      beaming $D^{3}$ [Eq.~\eqref{eq:beaming}]};
-    \node[etapa, below=of e3] (e4) {4. color: matrix $\mathbf{C}(s)$ from the spectral table
-      [Eq.~\eqref{eq:cormatriz}]};
-    \node[caixa, below=2.5mm of e4] (fs) {\textbf{GPU: \emph{fragment shader}}
-      (interpolates the color per pixel and applies opacity)};
+    \node[etapa, below=2.5mm of vs] (e1) {1. position $\vec{x}$ in the laboratory,\\ relative to
+      the observer};
+    \node[etapa, below=of e1] (e2) {2. drawn position:\\ measured, Eq.~\eqref{eq:medida}, or
+      seen, Eq.~\eqref{eq:vista}};
+    \node[caixa, below=2.5mm of e2] (fs) {\textbf{GPU: \emph{fragment shader}} (per pixel, with
+      interpolated $\vec{x}$)};
+    \node[etapa, below=2.5mm of fs] (e3) {3. factor $D$ of the received light,
+      Eq.~\eqref{eq:doppler}};
+    \node[etapa, below=of e3] (e4) {4. color: matrix $\mathbf{C}(1/D)$,
+      Eq.~\eqref{eq:cormatriz}, and beaming $D^{4}$};
+    \node[etapa, below=of e4] (e5) {5. lighting, exposure, fit to the screen and sRGB
+      encoding};
     \draw[seta] (cpu) -- (vs);
-    \draw[seta] (e4) -- (fs);
+    \draw[seta] (e2) -- (fs);
   \end{tikzpicture}
-  \caption{Pipeline of one frame: the CPU prepares a few values per frame and the GPU
-           recomputes the apparent position and the color of every vertex of every
-           object.}
+  \caption{Computation of one frame. Position is obtained per vertex and color, per pixel. The
+           factor $D$ does not depend on whether the drawn position is the measured or the seen
+           one.}
   \label{fig:pipeline}
 \end{figure}
 
-\subsection{The per-vertex algorithm}
+\subsection{The algorithm}
 
-The vertex shader executes, for each vertex, four steps in sequence.
+Solving the emission event in the laboratory frame before the Lorentz transformation is an idea
+inspired by Gifford's project (2020). It removes the search for the retarded time in the
+observer's frame and provides $D$ with no additional computation of direction.
 
-\paragraph{Step 1: Lorentz boost and contraction.} The vertex position is translated to a
-frame with the observer at the origin. Next, the position of the object \emph{at the
-observer's present instant} is sought, that is, at $t' = 0$ of the frame moving with
-$\vec{\beta}$. Imposing $t' = 0$ on the time transformation of Eq.~\eqref{eq:lorentz}
-applied to the vertex world line gives the laboratory instant
-\begin{equation}
-  T_{p} = \frac{\vec{\beta}\cdot\vec{x}_{\mathrm{lab}}}
-               {1 - \vec{\beta}\cdot\vec{\beta}_{\mathrm{obj}}},
-  \label{eq:tp}
-\end{equation}
-and the spatial boost, decomposed along directions parallel and perpendicular to
-$\hat{\beta}$, leads to the position
-\begin{equation}
-  \begin{aligned}
-    \vec{r}_{0} &= \vec{X} + (\gamma - 1)\,(\hat{\beta}\cdot\vec{X})\,\hat{\beta}
-                   - \gamma\,\vec{\beta}\,T_{p},\\
-    \vec{X} &= \vec{x}_{\mathrm{lab}} + \vec{\beta}_{\mathrm{obj}}\,T_{p}.
-  \end{aligned}
-  \label{eq:boost}
-\end{equation}
-The contraction arises from the simultaneity slice: since $T_{p}$ varies from vertex to
-vertex (relativity of simultaneity), the combination of the boost with the evaluation of
-each vertex at its own $T_{p}$ reduces the parallel coordinate of an object at rest in
-the laboratory to $x_{\parallel}/\gamma$, which is exactly the contraction of
-Eq.~\eqref{eq:contracao} appearing on screen. The velocity of the object as seen by the
-observer is composed with Eq.~\eqref{eq:veladd}.
+\paragraph{Steps 1 and 2: position.} The vertex shader computes $\vec{x}$, the position of the
+vertex in the laboratory relative to the observer, and passes it to the fragment shader. The
+vertex is drawn at the measured position, Eq.~\eqref{eq:medida}, or, with the ``light delay (what
+you see)'' control on, at the seen position, Eq.~\eqref{eq:vista}. With contraction off, the
+vertex stays at $\vec{x}$. Turning contraction off while keeping the light delay produces an
+\emph{unphysical} exercise, which shows the delay without the Lorentz transformation; it is
+intended only for comparison.
 
-\paragraph{Step 2: apparent position.} With the aberration effect enabled, the shader
-solves the quadratic of Eq.~\eqref{eq:quadratica} and selects the physical root
-$\tau \leq 0$; for $|\vec{u}| < 1$ the two roots always have opposite signs and the
-choice is unambiguous. The vertex is displaced to the apparent position of
-Eq.~\eqref{eq:aparente}; numerical guards handle the nearly linear case
-($|\vec{u}|^{2} \approx 1$, where the quadratic degenerates).
+\paragraph{Step 3: Doppler.} The factor $D = \gamma(1+\vec{\beta}\cdot\hat{x})$ is computed at
+each pixel with the interpolated $\vec{x}$. It always describes the light that reaches the
+observer, in any combination of controls. It is thus possible to draw the scene at the measured
+position with the colors of the received light; this combination mixes measuring and seeing, which
+is why the ``measured'' figures in this text have Doppler and beaming switched off.
 
-\paragraph{Step 3: Doppler and beaming.} The line of sight
-$\hat{n} = \vec{r}_{\mathrm{ap}}/|\vec{r}_{\mathrm{ap}}|$ is defined and the factor $D$
-of Eq.~\eqref{eq:doppler} is computed with the velocity of the object relative to the
-observer (composed in Step 1) and the corresponding $\gamma$. Brightness is multiplied by
-$D^{3}$ when beaming is enabled.
+\paragraph{Step 4: color and beaming.} The rest color, in linear RGB, is multiplied by the matrix
+$\mathbf{C}(1/D)$, interpolated from the table, and by $D^{4}$. Each factor has its own switch.
 
-\paragraph{Step 4: color.} The rest color goes through the spectral reconstruction of
-Section~\ref{sec:cor}, with the shift $\lambda_{\mathrm{obs}} =
-\lambda_{\mathrm{emit}}/D$, and the result is interpolated by rasterization down to the
-fragment shader, which is limited to applying opacity.
+\paragraph{Step 5: output.} The color receives a lighting factor
+$0.65 + 0.35\,\hat{m}\cdot\hat{\ell}$, where $\hat{m}$ is the surface normal and $\hat{\ell}$ a
+fixed direction, both in the laboratory. The factor only helps to perceive the volume of the
+objects and does not apply to the floor grid. Exposure, the fit to the screen and sRGB encoding,
+described in Section~\ref{sec:cor}, come next.
 
-Each effect (contraction, aberration, Doppler, beaming) is controlled by its own switch
-in the panel, passed to the shader as a $0/1$ uniform (a linear mix in the case of
-contraction, a conditional branch for the others). This way, the student can enable one
-effect at a time and identify the contribution of each term of the equations.
+\subsection{Computational cost}
 
-\subsection{Computational cost: per vertex versus per pixel}
-
-The spectral reconstruction is a numerical integral over the visible band, far too
-expensive to evaluate in real time. The engineering choice was to move it entirely out of
-the rendering loop: since Eq.~\eqref{eq:cormatriz} shows that the result depends on a
-single scalar parameter $s$, the integral is solved on the CPU at start-up and tabulated.
-What remains in the shader is a texture lookup and a matrix-vector product, with no
-exponentials.
-
-The second choice is \emph{where} to pay the residual cost: per \emph{pixel} (millions of
-evaluations per frame at full screen) or per \emph{vertex} (typically orders of magnitude
-fewer evaluations), with the graphics card linearly interpolating the result along each
-triangle, in the style of Gouraud shading. Per-vertex computation was adopted, decisive
-for keeping interactivity on modest GPUs. The price is the possibility of interpolation
-artifacts on coarse meshes; the mitigation is geometric: the scene meshes are subdivided
-enough that the color variation between neighboring vertices is small. In addition, a
-quality selector adjusts the renderer's device pixel ratio, reducing the number of
-rasterized fragments on slow machines.
+The spectral integral is expensive to evaluate every frame. Since Eq.~\eqref{eq:cormatriz}
+depends on a single scalar parameter, $s$, it is solved beforehand and tabulated. Color is
+computed per pixel, not per vertex, so that it does not depend on mesh subdivision; the cost is
+one logarithm and six texture reads per pixel, in addition to sRGB encoding. The geometry is still
+computed per vertex: between two vertices the drawn edge is straight, which is why the long meshes
+of the scene are subdivided. A quality selector reduces the renderer's device pixel ratio on slow
+machines.
 
 \subsection{Observation modes}
 
@@ -529,123 +502,194 @@ Three modes, selectable in the panel, define how the $\vec{\beta}$ vector and th
 are built every frame:
 
 \begin{enumerate}
-  \item \textbf{Laboratory (orbital):} external orbital camera; the conceptual observer
-        is at the origin and $\vec{\beta}$ is assembled from a magnitude slider and a
-        chosen axis. It is the ideal mode to see, from the outside, the contraction and
-        the apparent deformation of the scene. Presets fix $\gamma = 2$, $5$ and $10$ via
-        $\beta = \sqrt{1 - 1/\gamma^{2}}$.
-  \item \textbf{Observer's eye:} the observer stays still at the origin and
-        \emph{$\vec{\beta}$ follows the gaze direction}: turning the eye rotates the
-        direction of motion and, with it, the blue-shifted region (ahead) and the
-        red-shifted region (behind).
-  \item \textbf{First person:} keyboard navigation (WASD) with constant velocity: at
-        every instant the observer occupies a well-defined inertial frame, consistent
-        with the Physics 4 scope, with no relativistic acceleration phase.
+  \item \textbf{Laboratory (orbital):} the observer is at the origin, and the camera orbits the
+        scene \emph{from outside}. What appears on screen is a map of the positions measured or
+        seen by the observer, not an image that anyone would see. The $\vec{\beta}$ vector comes
+        from the magnitude and axis chosen in the panel; presets fix $\gamma = 2$, $5$ and $10$.
+  \item \textbf{Observer's eye:} the camera is at the observer. The position is kept at the
+        origin as a display choice, like a snapshot of the moment when the observer passes there
+        with velocity $\vec{\beta}$. The $\vec{\beta}$ vector can follow the gaze or stay fixed
+        along an axis, which makes it possible to look sideways.
+  \item \textbf{First person:} keyboard navigation (WASD). The observer is either at rest or
+        moving with constant $|\vec{\beta}|$; the change of velocity is instantaneous, with no
+        acceleration phase.
 \end{enumerate}
 
-In every mode the magnitude is saturated ($|\vec{\beta}| \leq 0.9999$) to avoid
-$\gamma \to \infty$, and a readout panel (HUD) displays $\beta$, $\gamma$,
-$L/L_{0} = 1/\gamma$, the dilation factor, the frame rate (FPS) and two analog clocks,
-one for the laboratory and one for the observer, integrated with $d\tau = dt/\gamma$,
-which makes time dilation visible in real time. The interface is available in Portuguese
-and English, selectable in the control panel.
+In the last two modes the light delay starts switched on, since the camera is the observer. In all
+of them, $|\vec{\beta}| \leq 0.9999$, to avoid $\gamma \to \infty$. A readout panel displays
+$\beta$, $\gamma$, $L/L_{0} = 1/\gamma$, the frame rate and two clocks. The laboratory clock shows
+the coordinate time $t$, and the observer's clock, their proper time, with $d\tau = dt/\gamma$. The
+comparison uses the simultaneity of the laboratory. Dilation is reciprocal: for the observer, it is
+each laboratory clock that runs slow; the two statements are compatible because the frames disagree
+about which events are simultaneous.
+
+An optional \emph{synchronization pulse} makes the whole laboratory flash in unison, in laboratory
+time. With the light delay off, the image shows the observer's instant $t'=0$, and the light and
+dark bands are planes perpendicular to $\vec{\beta}$: the relativity of simultaneity. With the
+delay on, they are spherical shells of equal distance in the laboratory. The interface is available
+in Portuguese and English, and parameters in the page address (for example,
+\texttt{?modo=olho\&beta=0.7\&vista=1}) open a preconfigured scene.
 
 \section{Results}
 
-\subsection{Observable effects}
+\subsection{Measured and seen}
 
-Figure~\ref{fig:repouso} shows the reference scene at rest ($\beta = 0$): a grid floor, a
-horizontal ruler and a gallery of colored solids. In it, the two HUD clocks advance
-together ($\gamma = 1$).
+The scene contains a ruler along $x$, fourteen colored columns, ten white solids in a ring of
+radius 26 (in scene units) and a grid floor. Figure~\ref{fig:lab} shows the laboratory at rest and
+the scene measured with $\beta = 0.7$ along the $x$ axis. In the latter, Doppler and beaming are
+off, because they belong to the received light, and contraction remains: all distances along $x$
+fall to $1/\gamma = 71.4\%$, and perpendicular ones do not change.
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figuras/en/lab-repouso.png}
-  \caption{Laboratory scene at rest ($\beta = 0$, $\gamma = 1$): original geometry and
-           colors; the two HUD clocks advance at the same rate.}
-  \label{fig:repouso}
-\end{figure}
+  \includegraphics[width=0.49\textwidth]{figuras/lab-repouso.png}\hfill
+  \includegraphics[width=0.49\textwidth]{figuras/lab-medido.png}
+  \caption{Laboratory mode, with the camera outside the observer, who is at the origin. Left: rest
+           ($\beta = 0$). Right: positions measured with $\beta = 0.7$ along the $x$ axis:
+           contraction on; light delay, Doppler and beaming off.}
+  \label{fig:lab}
+\end{figure*}
 
-With $\beta = 0.7$ along the $x$ axis (Figure~\ref{fig:beta07}), the following appear
-simultaneously: the contraction of the shapes along the direction of motion
-($L/L_{0} = 71.4\%$, HUD); the Doppler shift, with objects blue-shifted in the approach
-direction, red-shifted in the opposite one and the floor displaying the continuous color
-gradient along the line of sight; beaming, which darkens the recession region; and time
-dilation on the clocks ($3.5$~s of proper time against $4.9$~s of laboratory time, factor
-$\times 1.400 = \gamma$).
+The remaining figures have the camera at the observer. The ``measured'' images should be read as
+drawings of the positions measured at $t'=0$; no eye would capture them, since they assume no light
+delay. Figure~\ref{fig:frente} compares the cases for someone looking ahead. The white sphere is 26
+units away in the laboratory. Measured, it is at $26/\gamma = 18.6$ and appears about $1.40$ times
+larger than at rest. Seen, it is at $D \times 26 = 61.9$, with $D = 2.38$, and appears reduced to
+about $0.42$ of its size at rest. Ahead, therefore, the effects are opposite: what is measured is
+closer, and what is seen is farther away. The outline of the sphere remains circular in the seen
+image, as in Penrose's result.
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figuras/en/lab-beta07.png}
-  \caption{Same scene with $\beta = 0.7$: contraction ($L/L_{0} = 71.4\%$), Doppler and
-           beaming; the clocks display the dilation $\gamma = 1.4$.}
-  \label{fig:beta07}
-\end{figure}
+  \includegraphics[width=0.49\textwidth]{figuras/olho-frente-repouso.png}\hfill
+  \includegraphics[width=0.49\textwidth]{figuras/olho-frente-medido.png}\\[4pt]
+  \includegraphics[width=0.49\textwidth]{figuras/olho-frente-visto.png}\hfill
+  \includegraphics[width=0.49\textwidth]{figuras/olho-frente-completo.png}
+  \caption{Camera at the observer, looking toward $+x$, the direction of motion. Top: rest and
+           positions measured with $\beta = 0.7$. Bottom: positions seen with $\beta = 0.7$, without
+           and with Doppler and beaming. The last image uses exposure $2^{-4}$.}
+  \label{fig:frente}
+\end{figure*}
 
-Enabling the apparent position (Figure~\ref{fig:aberracao}), the retarded time of
-Eq.~\eqref{eq:quadratica} displaces each vertex individually: straight columns appear
-bent and the solids, rotated. It is the manifestation, for extended objects, of the
-Terrell--Penrose rotation, and the direct visual difference between \emph{what is
-measured} (Figure~\ref{fig:beta07}) and \emph{what is seen}
-(Figure~\ref{fig:aberracao}).
+With Doppler and beaming (last image of Figure~\ref{fig:frente}), the exposure had to be reduced 16
+times to avoid saturation, and white became bluish. The ruler, blue-green at rest, became dark. With
+$D = 2.38$, the visible light received was emitted between about $857$ and $1976\,\mathrm{nm}$, in
+the infrared, where only the red band of the model reflects; for this reason, less light is received
+in this range from objects with little red.
 
-\begin{figure}[t]
+Figure~\ref{fig:lado} repeats the comparison for someone looking sideways, toward $+z$; the direction
+of motion is to the left. In the measured scene, the columns are straight and the green one, at
+$x = 0$, is in the center. In the seen scene, all of them shift toward the direction of motion, and
+the green one appears at the left edge, about $45^{\circ}$ from the center. The columns bend because
+the distance $|\vec{x}|$, and with it the term $\gamma|\vec{x}|\vec{\beta}$ of Eq.~\eqref{eq:vista},
+varies along their height. With Doppler and beaming, the green column has $D = \gamma = 1.40$ and
+appears violet; the orange one, seen close to the direction perpendicular to the motion, has
+$D \approx 0.66$ and darkens.
+
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figuras/en/lab-aberracao.png}
-  \caption{$\beta = 0.7$ with apparent position (past light cone) enabled: straight
-           columns appear bent and the solids rotated (Terrell--Penrose).}
-  \label{fig:aberracao}
-\end{figure}
+  \includegraphics[width=0.326\textwidth]{figuras/olho-lado-medido.png}\hfill
+  \includegraphics[width=0.326\textwidth]{figuras/olho-lado-visto.png}\hfill
+  \includegraphics[width=0.326\textwidth]{figuras/olho-lado-completo.png}
+  \caption{Camera at the observer, looking toward $+z$, with $\beta = 0.7$ along the $x$ axis (motion
+           toward the left of the image). From left to right: measured positions; seen positions; seen
+           positions with Doppler and beaming, at the default exposure.}
+  \label{fig:lado}
+\end{figure*}
 
-In the Observer's Eye mode (Figure~\ref{fig:olho}), the observer standing at the origin
-``looks'' along their own direction of motion: even at $\beta = 0.25$ the blueshift ahead
-is clear, with the color gradient sweeping continuously across the scene as the line of
-sight moves away from the direction of motion.
+\subsection{Numerical validation}
+\label{sec:validacao}
 
-\begin{figure}[t]
+The code includes 12 automated tests (\texttt{npm test}). They check contraction, the position of the
+emission event on the light cone, aberration, the Doppler factor, the circular outline of the sphere,
+Terrell rotation with $\sin\alpha = \beta$, the exact color at rest and the growth of the brightness
+ahead with $\beta$. One of them uses a known property: by Eq.~\eqref{eq:d5}, a blackbody at
+temperature $T$ seen with factor $D$ is equivalent to a blackbody at temperature $D\,T$; the program
+reproduces it with an error below $0.2\%$. The interpolation error of the color table is below
+$0.01$, for a rest color equal to 1.
+
+A second program (\texttt{npm run validar}) runs the simulator's GLSL functions in single precision,
+in the browser, and compares them with the analytic expressions in double precision. There are 60
+cases: five values of $\beta$ and six angles between $0^{\circ}$ and $180^{\circ}$, with the motion
+along the $x$ axis and along an oblique direction. The error of the measured position is divided by the
+distance of the point, 26; that of the angle, by $180^{\circ}$; those of the seen distance and of $D$,
+by the theoretical value. The largest is $4.6\times10^{-6}$ (Table~\ref{tab:validacao}), at
+$\beta = 0.99$ and $\theta = 180^{\circ}$, where the seen distance results from subtracting nearly
+equal numbers. In this run WebGL was emulated in software (SwiftShader); repeated
+on an NVIDIA GeForce RTX 5060 laptop graphics card, with Chrome, the 60 cases had a largest error of
+$1.3\times10^{-5}$, and the colors of Table~\ref{tab:branco} were reproduced. A third program (\texttt{npm run test:interface}) has 66 tests that use the page as a
+user would and check, for example, whether each column appears on the screen at the predicted position.
+
+\begin{table}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figuras/en/olho-beta025.png}
-  \caption{Observer's Eye mode, $\beta = 0.25$ along the gaze direction: blueshift ahead,
-           with a continuous color gradient across the scene.}
-  \label{fig:olho}
-\end{figure}
+  \caption{Validation of the GLSL functions. The central columns show the point at
+           $\theta = 72^{\circ}$, with the program's value, which matches the theoretical one in all
+           digits shown. The last column gives the largest error among the six angles, with the
+           motion along the $x$ axis.}
+  \label{tab:validacao}
+  \footnotesize
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{@{}cccccc@{}}
+    \toprule
+    $\beta$ & measured $x'$ & seen distance & seen $\theta'$ & $D$ & largest error \\
+    \midrule
+    $0.25$ & $7.7793$ & $28.927$ & $58.740^{\circ}$ & $1.1126$ & $4.5\times10^{-8}$ \\
+    $0.50$ & $6.9580$ & $34.661$ & $45.513^{\circ}$ & $1.3331$ & $7.6\times10^{-8}$ \\
+    $0.70$ & $5.7377$ & $44.283$ & $33.945^{\circ}$ & $1.7032$ & $1.5\times10^{-7}$ \\
+    $0.90$ & $3.5021$ & $76.237$ & $18.926^{\circ}$ & $2.9322$ & $3.8\times10^{-7}$ \\
+    $0.99$ & $1.1334$ & $240.694$ & $5.897^{\circ}$ & $9.2575$ & $4.6\times10^{-6}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
-At $\beta = 0.9$ (Figure~\ref{fig:beta09}), the spectral shift is so intense that the
-visible light of several objects leaves the perceptible band and they darken, a predicted
-consequence of the color model without spectral reserve (Section~\ref{sec:cor}): the
-intense blue disappears into the ultraviolet ahead and the red, into the infrared behind.
+The validation program also reads from the screen the color of the white sphere ahead and compares it with the
+direct integration of the spectrum, without the table, which tests the table, the shader and the screen
+output. For five values of $\beta$ the difference is at
+most 2 levels out of 255 (Table~\ref{tab:branco}). The computed luminance grows with $\beta$, as
+predicted by the headlight effect. With the spectrum of three narrow bands the opposite happens: at
+$\beta = 0.25$ it already falls to about $0.19$ of the rest value. The full report is in
+\texttt{docs/validacao.md} (in Portuguese).
 
-\begin{figure}[t]
+\begin{table}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figuras/en/lab-beta09.png}
-  \caption{$\beta = 0.9$ ($\gamma = 2.294$): objects darken when their visible light is
-           shifted outside the perceptible band, the expected behavior of the
-           band-limited color model.}
-  \label{fig:beta09}
-\end{figure}
+  \caption{White sphere ahead, continuous spectrum: color read from the screen, predicted color and
+           computed luminance, relative to rest. The exposure is reduced to avoid saturation.}
+  \label{tab:branco}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}ccccc@{}}
+    \toprule
+    $\beta$ & exposure & RGB on screen & predicted RGB & luminance \\
+    \midrule
+    $0$    & $1$      & 181, 183, 194 & 182, 184, 195 & $1.00$ \\
+    $0.25$ & $2^{-2}$ & 141, 144, 166 & 141, 144, 167 & $2.37$ \\
+    $0.50$ & $2^{-3}$ & 144, 155, 188 & 144, 156, 189 & $5.55$ \\
+    $0.70$ & $2^{-5}$ & 102, 115, 148 & 103, 115, 149 & $11.57$ \\
+    $0.90$ & $2^{-7}$ & 84, 98, 135   & 85, 99, 137   & $33.83$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Performance}
 
-By concentrating the physics in the vertex shader and keeping the fragment shader
-trivial, the simulation sustains interactive rates (tens of frames per second) even under
-software rendering, without a dedicated GPU; the figure captures, taken under those
-conditions, register between 23 and 28~FPS on the HUD. On common hardware with graphics
-acceleration, the rate is limited by the display refresh. The quality selector reduces
-the renderer's pixel ratio when needed, and the HUD frame-rate meter lets the user
-calibrate the adjustment.
+Performance was measured in the Observer's eye mode, with $\beta = 0.7$ and about 13 thousand
+vertices, with software rendering (SwiftShader), without a graphics card, on an Intel Core Ultra 9
+275HX processor (24 threads). Frames were counted in five windows of 2~s. The mean and standard
+deviation were $57.7 \pm 5.1$ frames per second at $1280\times720$, a value probably limited by the
+display's 60 frames per second, and $35.7 \pm 3.3$ at $1920\times1080$. Performance with a graphics
+card and on more modest machines was not measured.
 
 \subsection{Limitations and simplifications}
 \label{sec:limitacoes}
 
-Table~\ref{tab:limitacoes} consolidates the adopted simplifications, their nature and the
-main effect of each one. Two of them deserve comment. The color model does not reserve
-energy in the infrared/ultraviolet: at high $\beta$, objects darken instead of displaying
-the brightness that a real broad-spectrum source would keep, although the qualitative
-behavior of the shift (blueing/reddening) remains correct. In addition, the scope is
-restricted to constant velocity: the transformations applied at each frame are rigorously
-correct for the instantaneous inertial frame, but velocity changes are idealized, with no
-continuous acceleration phase and none of the associated phenomena, such as Thomas
-precession, a restriction aligned with the Physics 4 level.
+Table~\ref{tab:limitacoes} gathers the adopted simplifications. Three deserve comment. The shifted
+color depends on the assumed spectrum: real surfaces with the same rest color may have different
+spectra and, in motion, different colors. In the continuous spectrum, the red band accounts for all
+the infrared and the blue band for all the ultraviolet, which is a choice of the model, not data about
+materials. The fit to the screen removes brightness differences above the displayable maximum, and the
+exposure has to be chosen in each case. Finally, velocity changes in steps: each frame corresponds to
+an inertial frame, but there is no continuous acceleration and none of the phenomena associated with
+it, such as Thomas precession.
 
 \begin{table}[t]
   \centering
@@ -659,11 +703,15 @@ precession, a restriction aligned with the Physics 4 level.
     \toprule
     Simplification & Nature & Main effect \\
     \midrule
-    Color without IR/UV reserve  & color model  & darkening at high $\beta$ \\
-    No lighting/shadows          & rendering    & self-luminous appearance \\
-    Constant velocity            & scope (SR)   & no relativistic acceleration \\
-    Per-vertex color (Gouraud)   & performance  & artifacts on coarse meshes \\
-    Arbitrary units, adjustable $c$ & didactics & only ratios ($\beta$, $\gamma$, $D$) faithful \\
+    Spectrum assumed from the RGB & color model & shifted color is one among several possible \\
+    Fit to the screen range      & display      & desaturation and loss of brightness above the
+                                                  maximum \\
+    Fixed lighting, no shadows   & rendering    & volume only indicative \\
+    Per-vertex geometry          & performance  & straight edges between vertices \\
+    Objects at rest in the laboratory & scope   & only the observer moves \\
+    Constant velocity, in steps  & scope        & no acceleration \\
+    Arbitrary units, adjustable $c$ & didactics & only ratios ($\beta$, $\gamma$, $D$) are
+                                                  meaningful \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -671,40 +719,44 @@ precession, a restriction aligned with the Physics 4 level.
 \subsection{Availability}
 
 The simulator is published and can be run in any modern browser, with no installation:
-\begin{center}\small
+\begin{center}\scriptsize
   \url{https://sergiomaccari.github.io/Simulador-Relativ-stico/}
 \end{center}
 The complete source code (TypeScript, GLSL and this document) is available at:
-\begin{center}\small
+\begin{center}\scriptsize
   \url{https://github.com/sergiomaccari/Simulador-Relativ-stico}
 \end{center}
 For local execution, \texttt{npm install} and \texttt{npm run dev} at the repository root
-are enough.
+suffice.
 
 \section{Conclusion}
 
-The developed simulator demonstrates that the optical effects of Special Relativity
-(Lorentz contraction, time dilation, aberration via the past light cone, the relativistic
-Doppler effect and beaming) can be visualized in an interactive, quantitative and
-physically grounded way in an open web application, with no installation. The per-vertex
-GPU implementation proved sufficient to keep interactivity even without dedicated
-graphics acceleration. The individual switches for each effect, together with the
-explicit distinction between \emph{measuring} (Lorentz transformation) and \emph{seeing}
-(retarded time), give the student a visual laboratory in which every term of the
-canonical equations has an observable counterpart on screen. Natural extensions include
-the spectral reserve in the infrared/ultraviolet in the color model, per-fragment Doppler
-computation and an advanced mode with accelerated (hyperbolic) motion, the latter already
-outside the scope of Physics 4.
+The simulator presented here shows, in an open web page with no installation, Lorentz contraction,
+time dilation, aberration, the Doppler effect and beaming. The computation starts from the
+light-emission event in the laboratory, which makes the seen position and the Doppler factor direct
+expressions. In the validation, carried out with software rendering, the geometry and Doppler functions
+agreed with the analytic expressions within single precision, and the color of the white sphere ahead,
+with the direct integration of the spectrum. The independent switches make it possible to compare, from
+the same viewpoint, what is \emph{measured} and what is \emph{seen}; ahead of the observer, the two
+differ even in direction, since what is measured is closer and what is seen is farther away.
+
+Use with students and performance on graphics cards were not evaluated. Possible extensions are objects
+moving in the laboratory, measured spectra of real materials and accelerated motion, the latter outside
+the introductory level adopted here.
 
 \begin{referencias}
   \item Einstein, A. (1905). Zur Elektrodynamik bewegter Körper. \emph{Annalen der
         Physik}, 17, 891--921.
+  \item Gifford, H. (2020). \emph{special-relativity} [computer software]. MIT License.
+        \url{https://github.com/HarryGifford/special-relativity}. Accessed 21 Dec. 2026.
   \item Griffiths, D.J. (2017). \emph{Introduction to Electrodynamics}. 4th ed.
         Cambridge University Press, Cambridge.
   \item Kortemeyer, G., Tan, P. and Schirra, S. (2013). A Slower Speed of Light:
         developing intuition about special relativity with games. In \emph{Proceedings of
         the 8th International Conference on the Foundations of Digital Games (FDG 2013)},
         400--402. SASDG, Chania, Greece.
+  \item Kraus, U. (2008). First-person visualizations of the special and general theory of
+        relativity. \emph{European Journal of Physics}, 29(1), 1--13.
   \item Michelson, A.A. and Morley, E.W. (1887). On the relative motion of the Earth and
         the luminiferous ether. \emph{American Journal of Science}, 34, 333--345.
   \item MIT Game Lab (2013). \emph{OpenRelativity} [computer software]. Massachusetts
@@ -714,10 +766,15 @@ outside the scope of Physics 4.
         Relatividade, Física Quântica}. 2nd ed. Blucher, São Paulo.
   \item Penrose, R. (1959). The apparent shape of a relativistically moving sphere.
         \emph{Proceedings of the Cambridge Philosophical Society}, 55(1), 137--139.
+  \item Savage, C.M., Searle, A. and McCalman, L. (2007). Real Time Relativity: exploratory
+        learning of special relativity. \emph{American Journal of Physics}, 75(9), 791--798.
   \item Sherin, Z.W., Cheu, R., Tan, P. and Kortemeyer, G. (2016). Visualizing relativity:
         the OpenRelativity project. \emph{American Journal of Physics}, 84(5), 369--374.
   \item Terrell, J. (1959). Invisibility of the Lorentz contraction. \emph{Physical
         Review}, 116(4), 1041--1045.
+  \item Weiskopf, D., Borchers, M., Ertl, T., Falk, M., Fechtig, O., Frank, R. et al. (2006).
+        Explanatory and illustrative visualization of special and general relativity.
+        \emph{IEEE Transactions on Visualization and Computer Graphics}, 12(4), 522--534.
   \item Wyman, C., Sloan, P.-P. and Shirley, P. (2013). Simple analytic approximations to
         the CIE XYZ color matching functions. \emph{Journal of Computer Graphics
         Techniques}, 2(2), 1--11.

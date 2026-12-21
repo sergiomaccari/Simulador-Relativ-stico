@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: Se você usar este software, cite-o com os dados abaixo.
+type: software
+title: "Simulador Relativístico"
+abstract: "Simulador aberto de relatividade especial no navegador, que compara o que se mede com o que se vê."
+authors:
+  - family-names: Maccari
+    given-names: Sergio Roncato
+    affiliation: Universidade Tecnológica Federal do Paraná
+license: MIT
+repository-code: "https://github.com/sergiomaccari/Simulador-Relativ-stico"
+url: "https://sergiomaccari.github.io/Simulador-Relativ-stico/"
